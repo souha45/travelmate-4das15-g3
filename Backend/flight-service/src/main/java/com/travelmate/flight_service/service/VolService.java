@@ -5,9 +5,11 @@ import com.travelmate.flight_service.dto.VolRequest;
 import com.travelmate.flight_service.dto.VolResponse;
 import com.travelmate.flight_service.entity.Aeroport;
 import com.travelmate.flight_service.entity.Compagnie;
+import com.travelmate.flight_service.entity.Reservation;
 import com.travelmate.flight_service.entity.Vol;
 import com.travelmate.flight_service.enums.StatutCompagnie;
 import com.travelmate.flight_service.enums.StatutModeration;
+import com.travelmate.flight_service.enums.StatutReservation;
 import com.travelmate.flight_service.enums.StatutVol;
 import com.travelmate.flight_service.exception.BusinessException;
 import com.travelmate.flight_service.exception.DuplicateResourceException;
@@ -220,8 +222,15 @@ public class VolService {
         if (vol.getStatutVol() == StatutVol.TERMINE) {
             throw new BusinessException("Un vol terminé ne peut pas être annulé");
         }
-        vol.annuler();   // méthode de l'entité : statutVol = ANNULE
-        // TODO (branche Réservation) : annuler les réservations liées et prévenir notification-service
+        vol.annuler();   // statutVol = ANNULE
+
+        // Annulation en cascade des réservations actives de ce vol
+        List<Reservation> actives = reservationRepository.findByVolIdAndStatutReservationIn(
+                id, List.of(StatutReservation.EN_ATTENTE, StatutReservation.CONFIRMEE));
+        actives.forEach(Reservation::annuler);
+        reservationRepository.saveAll(actives);
+        // TODO (inter-services) : rembourser via payment-service et notifier via notification-service
+
         return mapper.toResponse(volRepository.save(vol));
     }
 
