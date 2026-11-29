@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/avis")
+@RequestMapping("/api/transports/avis")
 @CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 public class AvisController {
