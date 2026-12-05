@@ -1,4 +1,8 @@
 package com.travelmate.notification_service.enums;
 
-public class TypeNotification {
+public enum TypeNotification {
+    RESERVATION_CREEE, RESERVATION_CONFIRMEE, RESERVATION_ANNULEE, RESERVATION_EXPIREE,
+    VOL_ANNULE, VOL_RETARDE, COMPAGNIE_SUSPENDUE,
+    PAIEMENT_RECU, PAIEMENT_ECHOUE,
+    COMPTE_VALIDE, INFORMATION
 }

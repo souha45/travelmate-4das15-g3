@@ -1,4 +1,3 @@
 package com.travelmate.notification_service.enums;
 
-public class CanalNotification {
-}
+public enum CanalNotification { IN_APP, EMAIL }
