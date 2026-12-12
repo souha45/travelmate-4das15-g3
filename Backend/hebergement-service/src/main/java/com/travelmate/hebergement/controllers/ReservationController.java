@@ -7,6 +7,7 @@ import com.travelmate.hebergement.entities.ReservationHebergement;
 import com.travelmate.hebergement.enums.StatutReservation;
 import com.travelmate.hebergement.repositories.ChambreRepository;
 import com.travelmate.hebergement.repositories.ReservationRepository;
+import com.travelmate.hebergement.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,15 @@ public class ReservationController {
                 .collect(Collectors.toList());
     }
 
+    // 1.5. Voir mes réservations (voyageur connecté)
+    @GetMapping("/moi")
+    public List<ReservationResponse> getMesReservations() {
+        Long userId = CurrentUser.id();
+        return reservationRepository.findByUserId(userId).stream()
+                .map(mapper::toResponse)
+                .collect(Collectors.toList());
+    }
+
     // 2. Lire une réservation par ID
     @GetMapping("/{id}")
     public ResponseEntity<ReservationResponse> getById(@PathVariable Long id) {
@@ -49,8 +59,10 @@ public class ReservationController {
     // 3. Créer une réservation pour une chambre
     @PostMapping("/chambres/{chambreId}")
     public ResponseEntity<ReservationResponse> createReservation(@PathVariable Long chambreId, @Valid @RequestBody ReservationRequest request) {
+        Long userId = CurrentUser.id();
         return chambreRepository.findById(chambreId).map(chambre -> {
             ReservationHebergement reservation = mapper.toEntity(request);
+            reservation.setUserId(userId);
             reservation.setChambre(chambre);
             reservation.setDateCreation(LocalDateTime.now());
             if (reservation.getStatut() == null) {
@@ -65,7 +77,7 @@ public class ReservationController {
     @PutMapping("/{id}")
     public ResponseEntity<ReservationResponse> update(@PathVariable Long id, @Valid @RequestBody ReservationRequest request) {
         return reservationRepository.findById(id).map(existing -> {
-            existing.setUserId(request.getUserId());
+            CurrentUser.exigerProprietaireOuAdmin(existing.getUserId());
             existing.setPaymentId(request.getPaymentId());
             existing.setDateArrivee(request.getDateArrivee());
             existing.setDateDepart(request.getDateDepart());
@@ -83,6 +95,7 @@ public class ReservationController {
     @PutMapping("/{id}/statut")
     public ResponseEntity<ReservationResponse> updateStatut(@PathVariable Long id, @RequestParam StatutReservation nouveauStatut) {
         return reservationRepository.findById(id).map(reservation -> {
+            CurrentUser.exigerProprietaireOuAdmin(reservation.getUserId());
             reservation.setStatut(nouveauStatut);
             ReservationHebergement saved = reservationRepository.save(reservation);
             return ResponseEntity.ok(mapper.toResponse(saved));
@@ -92,10 +105,10 @@ public class ReservationController {
     // 6. Supprimer une réservation
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (reservationRepository.existsById(id)) {
+        return reservationRepository.findById(id).map(reservation -> {
+            CurrentUser.exigerProprietaireOuAdmin(reservation.getUserId());
             reservationRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 }

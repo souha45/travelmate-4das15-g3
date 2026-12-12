@@ -6,6 +6,7 @@ import com.travelmate.hebergement.dtos.DisponibiliteResponse;
 import com.travelmate.hebergement.entities.Disponibilite;
 import com.travelmate.hebergement.repositories.ChambreRepository;
 import com.travelmate.hebergement.repositories.DisponibiliteRepository;
+import com.travelmate.hebergement.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,7 @@ public class DisponibiliteController {
     @PostMapping("/chambres/{chambreId}/disponibilites")
     public ResponseEntity<DisponibiliteResponse> createDisponibilite(@PathVariable Long chambreId, @Valid @RequestBody DisponibiliteRequest request) {
         return chambreRepository.findById(chambreId).map(chambre -> {
+            CurrentUser.exigerProprietaireOuAdmin(chambre.getHebergement().getPartenaireId());
             Disponibilite disponibilite = mapper.toEntity(request);
             disponibilite.setChambre(chambre);
             Disponibilite saved = disponibiliteRepository.save(disponibilite);
@@ -66,6 +68,7 @@ public class DisponibiliteController {
     @PutMapping("/disponibilites/{id}")
     public ResponseEntity<DisponibiliteResponse> update(@PathVariable Long id, @Valid @RequestBody DisponibiliteRequest request) {
         return disponibiliteRepository.findById(id).map(existing -> {
+            CurrentUser.exigerProprietaireOuAdmin(existing.getChambre().getHebergement().getPartenaireId());
             existing.setDate(request.getDate());
             existing.setQuantiteRestante(request.getQuantiteRestante());
             existing.setPrix(request.getPrix());
@@ -77,10 +80,10 @@ public class DisponibiliteController {
     // 5. Supprimer une disponibilité
     @DeleteMapping("/disponibilites/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (disponibiliteRepository.existsById(id)) {
+        return disponibiliteRepository.findById(id).map(disponibilite -> {
+            CurrentUser.exigerProprietaireOuAdmin(disponibilite.getChambre().getHebergement().getPartenaireId());
             disponibiliteRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 }

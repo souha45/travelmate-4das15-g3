@@ -5,6 +5,7 @@ import com.travelmate.hebergement.dtos.AvisResponse;
 import com.travelmate.hebergement.entities.Avis;
 import com.travelmate.hebergement.repositories.AvisRepository;
 import com.travelmate.hebergement.repositories.HebergementRepository;
+import com.travelmate.hebergement.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +36,10 @@ public class AvisController {
     // POST - Créer un avis
     @PostMapping
     public ResponseEntity<AvisResponse> create(@Valid @RequestBody AvisRequest request) {
+        Long userId = CurrentUser.id();
         return hebergementRepository.findById(request.getHebergementId()).map(hebergement -> {
             Avis avis = new Avis();
-            avis.setUserId(request.getUserId());
+            avis.setUserId(userId);
             avis.setNote(request.getNote());
             avis.setCommentaire(request.getCommentaire());
             avis.setDateCreation(LocalDateTime.now());
@@ -60,7 +62,7 @@ public class AvisController {
     @PutMapping("/{id}")
     public ResponseEntity<AvisResponse> update(@PathVariable Long id, @Valid @RequestBody AvisRequest request) {
         return avisRepository.findById(id).map(existing -> {
-            existing.setUserId(request.getUserId());
+            CurrentUser.exigerProprietaireOuAdmin(existing.getUserId());
             existing.setNote(request.getNote());
             existing.setCommentaire(request.getCommentaire());
             if (request.getHebergementId() != null) {
@@ -74,11 +76,11 @@ public class AvisController {
     // DELETE - Supprimer un avis
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (avisRepository.existsById(id)) {
+        return avisRepository.findById(id).map(avis -> {
+            CurrentUser.exigerProprietaireOuAdmin(avis.getUserId());
             avisRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     private AvisResponse toResponse(Avis avis) {
