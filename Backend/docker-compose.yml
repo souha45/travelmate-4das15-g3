@@ -1,0 +1,182 @@
+services:
+
+  # ================= EUREKA =================
+  eureka-server:
+    image: travelmate-4das15-g3/eureka-server:latest
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    environment:
+      - EUREKA_CLIENT_REGISTER_WITH_EUREKA=false
+      - EUREKA_CLIENT_FETCH_REGISTRY=false
+
+  # ================= GATEWAY =================
+  api-gateway:
+    image: travelmate-4das15-g3/api-gateway:latest
+    container_name: api-gateway
+    ports:
+      - "8088:8088"
+    depends_on:
+      - eureka-server
+      - user-service
+      - destination-service
+      - flight-service
+      - hebergement-service
+      - transport-service
+      - payment-service
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+
+  # ================= USER SERVICE =================
+  user-service:
+    image: travelmate-4das15-g3/user-service:latest
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    depends_on:
+      - eureka-server
+      - postgres-users
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-users:5432/users_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD="ghof123?!789"
+
+  # ================= FLIGHT SERVICE (MySQL) =================
+  flight-service:
+    image: travelmate-4das15-g3/flight-service:latest
+    container_name: flight-service
+    ports:
+      - "8082:8082"
+    depends_on:
+      - eureka-server
+      - mysql-flight
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-flight:3306/flight_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Africa/Tunis
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=
+
+  # ================= HEBERGEMENT SERVICE (PostgreSQL) =================
+  hebergement-service:
+    image: travelmate-4das15-g3/hebergement-service:latest
+    container_name: hebergement-service
+    ports:
+      - "8083:8083"
+    depends_on:
+      - eureka-server
+      - postgres-hebergement
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-hebergement:5432/travelmate_hebergement
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD="ghof123?!789"
+
+  # ================= TRANSPORT SERVICE (MongoDB) =================
+  transport-service:
+    image: travelmate-4das15-g3/transport-service:latest
+    container_name: transport-service
+    ports:
+      - "8084:8084"
+    depends_on:
+      - eureka-server
+      - mongodb
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/transport_db
+
+  # ================= DESTINATION SERVICE (MongoDB + RabbitMQ) =================
+  destination-service:
+    image: travelmate-4das15-g3/destination-service:latest
+    container_name: destination-service
+    ports:
+      - "8085:8085"
+    depends_on:
+      - eureka-server
+      - mongodb
+      - rabbitmq
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATA_MONGODB_URI=mongodb://mongodb:27017/destination_db
+      - SPRING_MONGODB_URI=mongodb://mongodb:27017/destination_db
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+      - SERVICES_USER_URL=http://user-service:8081
+
+  # ================= PAYMENT SERVICE (PostgreSQL) =================
+  payment-service:
+    image: travelmate-4das15-g3/payment-service:latest
+    container_name: payment-service
+    ports:
+      - "8086:8086"
+    depends_on:
+      - eureka-server
+      - postgres-payment
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-payment:5432/payment_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD="ghof123?!789"
+
+  # ================= BASES DE DONNÉES =================
+  postgres-users:
+    image: postgres:15
+    container_name: postgres-users
+    environment:
+      - POSTGRES_DB=users_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD="ghof123?!789"
+    volumes:
+      - users_data:/var/lib/postgresql/data
+
+  postgres-hebergement:
+    image: postgres:15
+    container_name: postgres-hebergement
+    environment:
+      - POSTGRES_DB=travelmate_hebergement
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD="ghof123?!789"
+    volumes:
+      - hebergement_data:/var/lib/postgresql/data
+
+  postgres-payment:
+    image: postgres:15
+    container_name: postgres-payment
+    environment:
+      - POSTGRES_DB=payment_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD="ghof123?!789"
+    volumes:
+      - payment_data:/var/lib/postgresql/data
+
+  mysql-flight:
+    image: mysql:8.0
+    container_name: mysql-flight
+    environment:
+      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+      - MYSQL_DATABASE=flight_db
+    command: --default-authentication-plugin=mysql_native_password
+    volumes:
+      - flight_data:/var/lib/mysql
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    volumes:
+      - mongo_data:/data/db
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+
+volumes:
+  users_data:
+  hebergement_data:
+  payment_data:
+  flight_data:
+  mongo_data:
