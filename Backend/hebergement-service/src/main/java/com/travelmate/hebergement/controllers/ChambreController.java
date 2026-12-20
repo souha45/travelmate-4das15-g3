@@ -6,6 +6,7 @@ import com.travelmate.hebergement.dtos.ChambreResponse;
 import com.travelmate.hebergement.entities.Chambre;
 import com.travelmate.hebergement.repositories.ChambreRepository;
 import com.travelmate.hebergement.repositories.HebergementRepository;
+import com.travelmate.hebergement.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,7 @@ public class ChambreController {
     @PostMapping("/{hebergementId}/chambres")
     public ResponseEntity<ChambreResponse> createChambre(@PathVariable Long hebergementId, @Valid @RequestBody ChambreRequest request) {
         return hebergementRepository.findById(hebergementId).map(hebergement -> {
+            CurrentUser.exigerProprietaireOuAdmin(hebergement.getPartenaireId());
             Chambre chambre = mapper.toEntity(request);
             chambre.setHebergement(hebergement);
             Chambre saved = chambreRepository.save(chambre);
@@ -66,6 +68,7 @@ public class ChambreController {
     @PutMapping("/chambres/{id}")
     public ResponseEntity<ChambreResponse> updateChambre(@PathVariable Long id, @Valid @RequestBody ChambreRequest request) {
         return chambreRepository.findById(id).map(chambre -> {
+            CurrentUser.exigerProprietaireOuAdmin(chambre.getHebergement().getPartenaireId());
             chambre.setType(request.getType());
             chambre.setCapacite(request.getCapacite());
             chambre.setPrixParNuit(request.getPrixParNuit());
@@ -79,10 +82,10 @@ public class ChambreController {
     // 5. Supprimer une chambre
     @DeleteMapping("/chambres/{id}")
     public ResponseEntity<Void> deleteChambre(@PathVariable Long id) {
-        if (chambreRepository.existsById(id)) {
+        return chambreRepository.findById(id).map(chambre -> {
+            CurrentUser.exigerProprietaireOuAdmin(chambre.getHebergement().getPartenaireId());
             chambreRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 }

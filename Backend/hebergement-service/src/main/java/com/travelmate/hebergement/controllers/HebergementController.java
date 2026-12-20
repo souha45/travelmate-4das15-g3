@@ -8,6 +8,7 @@ import com.travelmate.hebergement.entities.Equipement;
 import com.travelmate.hebergement.entities.Hebergement;
 import com.travelmate.hebergement.repositories.EquipementRepository;
 import com.travelmate.hebergement.repositories.HebergementRepository;
+import com.travelmate.hebergement.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -38,10 +39,21 @@ public class HebergementController {
                 .collect(Collectors.toList());
     }
 
+    // 1.5. LIRE MES HÉBERGEMENTS (partenaire connecté)
+    @GetMapping("/moi")
+    public List<HebergementResponse> getMesHebergements() {
+        Long partenaireId = CurrentUser.id();
+        return repository.findByPartenaireId(partenaireId).stream()
+                .map(mapper::toResponse)
+                .collect(Collectors.toList());
+    }
+
     // 2. CRÉER (reçoit un DTO Request, renvoie un DTO Response)
     @PostMapping
     public HebergementResponse create(@Valid @RequestBody HebergementRequest request) {
+        Long partenaireId = CurrentUser.id();
         Hebergement hebergement = mapper.toEntity(request);
+        hebergement.setPartenaireId(partenaireId);
         Hebergement saved = repository.save(hebergement);
         return mapper.toResponse(saved);
     }
@@ -58,6 +70,7 @@ public class HebergementController {
     @PutMapping("/{id}")
     public ResponseEntity<HebergementResponse> update(@PathVariable Long id, @Valid @RequestBody HebergementRequest request) {
         return repository.findById(id).map(existing -> {
+            CurrentUser.exigerProprietaireOuAdmin(existing.getPartenaireId());
             existing.setNom(request.getNom());
             existing.setType(request.getType());
             existing.setDescription(request.getDescription());
@@ -67,27 +80,28 @@ public class HebergementController {
             existing.setLatitude(request.getLatitude());
             existing.setLongitude(request.getLongitude());
             existing.setEtoiles(request.getEtoiles());
-            existing.setPartenaireId(request.getPartenaireId());
+            // partenaireId ne peut pas être modifié
 
             Hebergement saved = repository.save(existing);
             return ResponseEntity.ok(mapper.toResponse(saved));
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    // 5. SUPPRIMER (inchangé)
+    // 5. SUPPRIMER
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (repository.existsById(id)) {
+        return repository.findById(id).map(hebergement -> {
+            CurrentUser.exigerProprietaireOuAdmin(hebergement.getPartenaireId());
             repository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     // 6. Ajouter un équipement à un hébergement
     @PostMapping("/{hebergementId}/equipements/{equipementId}")
     public ResponseEntity<HebergementResponse> addEquipement(@PathVariable Long hebergementId, @PathVariable Long equipementId) {
         return repository.findById(hebergementId).map(hebergement -> {
+            CurrentUser.exigerProprietaireOuAdmin(hebergement.getPartenaireId());
             Equipement equipement = equipementRepository.findById(equipementId)
                     .orElseThrow(() -> new RuntimeException("Equipement not found"));
             hebergement.getEquipements().add(equipement);
@@ -100,6 +114,7 @@ public class HebergementController {
     @DeleteMapping("/{hebergementId}/equipements/{equipementId}")
     public ResponseEntity<HebergementResponse> removeEquipement(@PathVariable Long hebergementId, @PathVariable Long equipementId) {
         return repository.findById(hebergementId).map(hebergement -> {
+            CurrentUser.exigerProprietaireOuAdmin(hebergement.getPartenaireId());
             Equipement equipement = equipementRepository.findById(equipementId)
                     .orElseThrow(() -> new RuntimeException("Equipement not found"));
             hebergement.getEquipements().remove(equipement);

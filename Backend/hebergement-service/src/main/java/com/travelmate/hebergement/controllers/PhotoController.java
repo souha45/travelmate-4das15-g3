@@ -5,6 +5,7 @@ import com.travelmate.hebergement.dtos.PhotoResponse;
 import com.travelmate.hebergement.entities.Photo;
 import com.travelmate.hebergement.repositories.HebergementRepository;
 import com.travelmate.hebergement.repositories.PhotoRepository;
+import com.travelmate.hebergement.security.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +36,7 @@ public class PhotoController {
     @PostMapping
     public ResponseEntity<PhotoResponse> create(@Valid @RequestBody PhotoRequest request) {
         return hebergementRepository.findById(request.getHebergementId()).map(hebergement -> {
+            CurrentUser.exigerProprietaireOuAdmin(hebergement.getPartenaireId());
             Photo photo = new Photo();
             photo.setUrl(request.getUrl());
             photo.setOrdre(request.getOrdre());
@@ -57,6 +59,7 @@ public class PhotoController {
     @PutMapping("/{id}")
     public ResponseEntity<PhotoResponse> update(@PathVariable Long id, @Valid @RequestBody PhotoRequest request) {
         return photoRepository.findById(id).map(existing -> {
+            CurrentUser.exigerProprietaireOuAdmin(existing.getHebergement().getPartenaireId());
             existing.setUrl(request.getUrl());
             existing.setOrdre(request.getOrdre());
             if (request.getHebergementId() != null) {
@@ -70,11 +73,11 @@ public class PhotoController {
     // DELETE - Supprimer une photo
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (photoRepository.existsById(id)) {
+        return photoRepository.findById(id).map(photo -> {
+            CurrentUser.exigerProprietaireOuAdmin(photo.getHebergement().getPartenaireId());
             photoRepository.deleteById(id);
-            return ResponseEntity.ok().build();
-        }
-        return ResponseEntity.notFound().build();
+            return ResponseEntity.ok().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     private PhotoResponse toResponse(Photo photo) {
