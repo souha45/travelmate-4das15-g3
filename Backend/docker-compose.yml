@@ -1,0 +1,214 @@
+services:
+
+  # ================= EUREKA =================
+  eureka-server:
+    build: ./eureka-server
+    image: ghofrane859/eureka-server:latest
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    restart: on-failure
+
+  # ================= GATEWAY =================
+  api-gateway:
+    build: ./api-gateway
+    image: ghofrane859/api-gateway:latest
+    container_name: api-gateway
+    ports:
+      - "8088:8088"
+    depends_on:
+      - eureka-server
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+    restart: on-failure
+
+  # ================= USER SERVICE (PostgreSQL) =================
+  user-service:
+    build: ./user-service/Backend userService
+    image: ghofrane859/user-service:latest
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/users_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      APP_JWT_SECRET: ${JWT_SECRET}
+    restart: on-failure
+
+  # ================= FLIGHT SERVICE (MySQL) =================
+  flight-service:
+    build: ./flight-service
+    image: ghofrane859/flight-service:latest
+    container_name: flight-service
+    ports:
+      - "8082:8082"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/flight_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Africa/Tunis
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ""
+      APP_JWT_SECRET: ${JWT_SECRET}
+    restart: on-failure
+
+  # ================= NOTIFICATION SERVICE (MySQL) =================
+  notification-service:
+    build: ./notification-service
+    image: ghofrane859/notification-service:latest
+    container_name: notification-service
+    ports:
+      - "8087:8087"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Africa/Tunis
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ""
+      APP_JWT_SECRET: ${JWT_SECRET}
+    restart: on-failure
+
+  # ================= HEBERGEMENT SERVICE (PostgreSQL) =================
+  hebergement-service:
+    build: ./hebergement-service
+    image: ghofrane859/hebergement-service:latest
+    container_name: hebergement-service
+    ports:
+      - "8083:8083"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/travelmate_hebergement
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+    restart: on-failure
+
+  # ================= PAYMENT SERVICE (PostgreSQL) =================
+  payment-service:
+    build: ./payment-service
+    image: ghofrane859/payment-service:latest
+    container_name: payment-service
+    ports:
+      - "8086:8086"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+    restart: on-failure
+
+  # ================= TRANSPORT SERVICE (MongoDB) =================
+  transport-service:
+    build: ./transport-service
+    image: ghofrane859/transport-service:latest
+    container_name: transport-service
+    ports:
+      - "8084:8084"
+    depends_on:
+      - eureka-server
+      - mongodb
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/transport_db
+    restart: on-failure
+
+  # ================= DESTINATION SERVICE (MongoDB + RabbitMQ) =================
+  destination-service:
+    build: ./destination-service
+    image: ghofrane859/destination-service:latest
+    container_name: destination-service
+    ports:
+      - "8085:8085"
+    depends_on:
+      - eureka-server
+      - mongodb
+      - rabbitmq
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/destination_db
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/destination_db
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      SERVICES_USER_URL: http://user-service:8081
+      APP_JWT_SECRET: ${JWT_SECRET}
+    restart: on-failure
+
+  # ================= BASES DE DONNÉES (1 conteneur par type) =================
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"   # 5433 pour ne pas gêner un PostgreSQL local
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    command: --default-authentication-plugin=mysql_native_password
+    ports:
+      - "3307:3306"   # 3307 pour ne pas gêner XAMPP
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    volumes:
+      - mongo_data:/data/db
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "15672:15672"   # interface web : guest / guest
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+volumes:
+  postgres_data:
+  mysql_data:
+  mongo_data:

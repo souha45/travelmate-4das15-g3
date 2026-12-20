@@ -24,4 +24,7 @@ public class Vehicule {
     private double prixParJour;
     private CategorieVehicule categorie;
     private StatutVehicule statut;
+
+    // Identifiant du partenaire propriétaire (vient du token JWT de user-service)
+    private Long partenaireId;
 }

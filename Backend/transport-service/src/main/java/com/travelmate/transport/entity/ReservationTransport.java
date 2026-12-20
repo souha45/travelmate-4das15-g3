@@ -23,4 +23,7 @@ public class ReservationTransport {
     private double prixTotal;
     private StatutReservation statut;
     private String vehiculeId;
+
+    // Identifiant du client (vient du token JWT de user-service)
+    private Long userId;
 }

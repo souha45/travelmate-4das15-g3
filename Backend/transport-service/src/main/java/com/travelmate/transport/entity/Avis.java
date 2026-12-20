@@ -18,4 +18,7 @@ public class Avis {
     private String commentaire;
     private int note;
     private String vehiculeId;
+
+    // Identifiant de l'auteur (vient du token JWT de user-service)
+    private Long userId;
 }
