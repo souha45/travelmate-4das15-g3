@@ -1,13 +1,17 @@
 services:
 
+  # ================= EUREKA =================
   eureka-server:
+
     image: ghofrane859/eureka-server:latest
     container_name: eureka-server
     ports:
       - "8761:8761"
     restart: on-failure
 
+  # ================= GATEWAY =================
   api-gateway:
+
     image: ghofrane859/api-gateway:latest
     container_name: api-gateway
     ports:
@@ -18,7 +22,9 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
     restart: on-failure
 
+  # ================= USER SERVICE (PostgreSQL) =================
   user-service:
+
     image: ghofrane859/user-service:latest
     container_name: user-service
     ports:
@@ -36,7 +42,9 @@ services:
       APP_JWT_SECRET: ${JWT_SECRET}
     restart: on-failure
 
+  # ================= FLIGHT SERVICE (MySQL) =================
   flight-service:
+
     image: ghofrane859/flight-service:latest
     container_name: flight-service
     ports:
@@ -54,7 +62,9 @@ services:
       APP_JWT_SECRET: ${JWT_SECRET}
     restart: on-failure
 
+  # ================= NOTIFICATION SERVICE (MySQL) =================
   notification-service:
+
     image: ghofrane859/notification-service:latest
     container_name: notification-service
     ports:
@@ -72,7 +82,9 @@ services:
       APP_JWT_SECRET: ${JWT_SECRET}
     restart: on-failure
 
+  # ================= HEBERGEMENT SERVICE (PostgreSQL) =================
   hebergement-service:
+
     image: ghofrane859/hebergement-service:latest
     container_name: hebergement-service
     ports:
@@ -89,7 +101,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
     restart: on-failure
 
+  # ================= PAYMENT SERVICE (PostgreSQL) =================
   payment-service:
+
     image: ghofrane859/payment-service:latest
     container_name: payment-service
     ports:
@@ -106,7 +120,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
     restart: on-failure
 
+  # ================= TRANSPORT SERVICE (MongoDB) =================
   transport-service:
+
     image: ghofrane859/transport-service:latest
     container_name: transport-service
     ports:
@@ -119,7 +135,9 @@ services:
       SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/transport_db
     restart: on-failure
 
+  # ================= DESTINATION SERVICE (MongoDB + RabbitMQ) =================
   destination-service:
+
     image: ghofrane859/destination-service:latest
     container_name: destination-service
     ports:
@@ -140,12 +158,15 @@ services:
       APP_JWT_SECRET: ${JWT_SECRET}
     restart: on-failure
 
+  # ================= BASES DE DONNÉES (1 conteneur par type) =================
   postgres:
     image: postgres:15
     container_name: postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"   # 5433 pour ne pas gêner un PostgreSQL local
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres-init:/docker-entrypoint-initdb.d
@@ -161,6 +182,8 @@ services:
     environment:
       MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
     command: --default-authentication-plugin=mysql_native_password
+    ports:
+      - "3307:3306"   # 3307 pour ne pas gêner XAMPP
     volumes:
       - mysql_data:/var/lib/mysql
       - ./docker/mysql-init:/docker-entrypoint-initdb.d
@@ -182,7 +205,7 @@ services:
     image: rabbitmq:3-management
     container_name: rabbitmq
     ports:
-      - "15672:15672"
+      - "15672:15672"   # interface web : guest / guest
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
