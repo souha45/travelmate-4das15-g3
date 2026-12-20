@@ -22,12 +22,14 @@ public class CompagnieService {
 
     private final CompagnieRepository compagnieRepository;
     private final CompagnieMapper mapper;
+    private final VerificationUtilisateurService verificationUtilisateur;
 
     /** Le partenaire connecté crée SA compagnie (une seule). partenaireId vient du token. */
     @Transactional
     public CompagnieResponse creer(CompagnieRequest request) {
         CurrentUser.exigerTypeCompagnieAerienne();
         Long partenaireId = CurrentUser.id();
+        verificationUtilisateur.verifierPartenaireActif(partenaireId);
 
         if (compagnieRepository.existsByPartenaireId(partenaireId)) {
             throw new DuplicateResourceException("Vous avez déjà une compagnie : un partenaire ne peut en avoir qu'une");

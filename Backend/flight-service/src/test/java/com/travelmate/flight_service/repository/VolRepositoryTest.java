@@ -38,6 +38,7 @@ class VolRepositoryTest {
         compagnie.setNomCompagnie("Tunisair");
         compagnie.setCodeCompagnie("TU");
         compagnie.setPaysCompagnie("Tunisie");
+        compagnie.setPartenaireId(1L);
         compagnie = compagnieRepository.save(compagnie);
 
         tunis = new Aeroport();

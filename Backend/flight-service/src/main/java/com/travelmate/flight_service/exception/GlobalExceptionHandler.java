@@ -1,5 +1,8 @@
 package com.travelmate.flight_service.exception;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -94,5 +97,32 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ErrorResponse> nonAuthentifie(UnauthorizedException ex, HttpServletRequest req) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), req, null);
+    }
+
+    // ===== Communication synchrone avec OpenFeign =====
+
+    // L'autre service a répondu 404 -> 404
+    @ExceptionHandler(FeignException.NotFound.class)
+    public ResponseEntity<ErrorResponse> distantIntrouvable(FeignException.NotFound ex, HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Ressource introuvable dans un service distant", req, null);
+    }
+
+    // Service arrêté, injoignable ou absent d'Eureka -> 503
+    @ExceptionHandler({RetryableException.class, FeignException.ServiceUnavailable.class})
+    public ResponseEntity<ErrorResponse> serviceDistantIndisponible(FeignException ex, HttpServletRequest req) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE,
+                "Service distant indisponible, veuillez réessayer plus tard", req, null);
+    }
+
+    // Réponse JSON impossible à convertir en DTO -> 502
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<ErrorResponse> reponseDistanteIllisible(DecodeException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_GATEWAY, "Réponse illisible d'un service distant", req, null);
+    }
+
+    // Toute autre erreur distante (500, 401...) -> 502
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ErrorResponse> erreurDistante(FeignException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_GATEWAY, "Erreur d'un service distant", req, null);
     }
 }
