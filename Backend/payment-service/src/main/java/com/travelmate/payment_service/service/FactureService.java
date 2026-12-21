@@ -1,27 +1,30 @@
 package com.travelmate.payment_service.service;
 
+import com.travelmate.payment_service.dto.FactureRequest;
 import com.travelmate.payment_service.entity.Facture;
 import com.travelmate.payment_service.entity.LigneFacture;
 import com.travelmate.payment_service.entity.Paiement;
 import com.travelmate.payment_service.repository.FactureRepository;
 import com.travelmate.payment_service.repository.PaiementRepository;
+import com.travelmate.payment_service.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.Year;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class FactureService {
+
     private final FactureRepository factureRepo;
     private final PaiementRepository paiementRepo;
 
@@ -29,32 +32,43 @@ public class FactureService {
     private BigDecimal tvaRate;
 
     public List<Facture> rechercher(Long utilisateurId) {
-        return utilisateurId == null ? factureRepo.findAll() : factureRepo.findByUtilisateur(utilisateurId);
+        if (CurrentUser.isAdmin()) {
+            return utilisateurId == null
+                    ? factureRepo.findAll()
+                    : factureRepo.findByUtilisateur(utilisateurId);
+        }
+        return factureRepo.findByUtilisateur(CurrentUser.id());
     }
 
     public Facture trouver(Long id) {
-        return factureRepo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Facture introuvable"));
+        Facture f = factureRepo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Facture introuvable"));
+        CurrentUser.exigerProprietaireOuAdmin(f.getPaiement().getUtilisateurId());
+        return f;
     }
 
     @Transactional
-    public Facture creer(Facture data) {
+    public Facture creer(FactureRequest r) {
+        Paiement p = paiementRepo
+                .findTopByUtilisateurIdOrderByDateCreationDesc(CurrentUser.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Aucun paiement trouvé pour cet utilisateur"));
+
         Facture f = new Facture();
-        f.setPaiement(resoudrePaiement(data.getPaiement()));
-        f.setNumeroFacture(data.getNumeroFacture() != null && !data.getNumeroFacture().isBlank() ? data.getNumeroFacture() : "FAC-" + Year.now() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        f.setStatut(data.getStatut() == null ? f.getStatut() : data.getStatut());
-        f.setDateEmission(data.getDateEmission() == null ? LocalDateTime.now() : data.getDateEmission());
-        remplacerLignes(f, data.getLignes());
+        f.setPaiement(p);
+        f.setNumeroFacture("FAC-" + Year.now() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        f.setStatut(r.statut() == null ? f.getStatut() : r.statut());
+        f.setDateEmission(LocalDateTime.now());
+        remplacerLignes(f, r.lignes());
         calculerTotaux(f);
         return factureRepo.save(f);
     }
 
     @Transactional
-    public Facture modifier(Long id, Facture data) {
+    public Facture modifier(Long id, FactureRequest r) {
         Facture f = trouver(id);
-        if (data.getNumeroFacture() != null && !data.getNumeroFacture().isBlank()) f.setNumeroFacture(data.getNumeroFacture());
-        if (data.getStatut() != null) f.setStatut(data.getStatut());
-        if (data.getDateEmission() != null) f.setDateEmission(data.getDateEmission());
-        remplacerLignes(f, data.getLignes());
+        if (r.statut() != null) f.setStatut(r.statut());
+        remplacerLignes(f, r.lignes());
         calculerTotaux(f);
         return factureRepo.save(f);
     }
@@ -64,29 +78,25 @@ public class FactureService {
         factureRepo.deleteById(id);
     }
 
-    private void remplacerLignes(Facture f, List<LigneFacture> nouvelles) {
+    private void remplacerLignes(Facture f, List<FactureRequest.LigneRequest> nouvelles) {
         f.getLignes().clear();
-        if (nouvelles != null) {
-            for (LigneFacture l : new ArrayList<>(nouvelles)) {
-                LigneFacture copie = new LigneFacture();
-                copie.setDesignation(l.getDesignation());
-                copie.setQuantite(l.getQuantite());
-                copie.setPrixUnitaire(l.getPrixUnitaire());
-                f.ajouterLigne(copie);
-            }
+        for (FactureRequest.LigneRequest l : nouvelles) {
+            LigneFacture ligne = new LigneFacture();
+            ligne.setDesignation(l.designation());
+            ligne.setQuantite(l.quantite());
+            ligne.setPrixUnitaire(l.prixUnitaire());
+            f.ajouterLigne(ligne);
         }
     }
 
     private void calculerTotaux(Facture f) {
-        BigDecimal ttc = f.getLignes().stream().map(LigneFacture::getSousTotal).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ttc = f.getLignes().stream()
+                .map(LigneFacture::getSousTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
         BigDecimal ht = ttc.divide(BigDecimal.ONE.add(tvaRate), 2, RoundingMode.HALF_UP);
         f.setMontantTtc(ttc);
         f.setMontantHt(ht);
         f.setMontantTva(ttc.subtract(ht));
-    }
-
-    private Paiement resoudrePaiement(Paiement ref) {
-        if (ref == null || ref.getId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "paiement.id obligatoire");
-        return paiementRepo.findById(ref.getId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Paiement introuvable"));
     }
 }
