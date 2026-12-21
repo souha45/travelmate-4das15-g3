@@ -4,6 +4,7 @@ import com.travelmate.payment_service.dto.FactureRequest;
 import com.travelmate.payment_service.entity.Facture;
 import com.travelmate.payment_service.entity.LigneFacture;
 import com.travelmate.payment_service.entity.Paiement;
+import com.travelmate.payment_service.producer.PaiementProducer;
 import com.travelmate.payment_service.repository.FactureRepository;
 import com.travelmate.payment_service.repository.PaiementRepository;
 import com.travelmate.payment_service.security.CurrentUser;
@@ -27,6 +28,7 @@ public class FactureService {
 
     private final FactureRepository factureRepo;
     private final PaiementRepository paiementRepo;
+    private final PaiementProducer paiementProducer;   // ✅ ajouté
 
     @Value("${payment.tva-rate:0.19}")
     private BigDecimal tvaRate;
@@ -66,7 +68,15 @@ public class FactureService {
         f.setDateEmission(LocalDateTime.now());
         remplacerLignes(f, r.lignes());
         calculerTotaux(f);
-        return factureRepo.save(f);
+
+        Facture saved = factureRepo.save(f);
+
+        // ✅ Asynchrone : publie l'événement dans RabbitMQ
+        paiementProducer.envoyerNotification(
+                "Nouvelle facture : " + saved.getNumeroFacture()
+                        + " (" + saved.getMontantTtc() + ")");
+
+        return saved;
     }
 
     @Transactional

@@ -6,22 +6,20 @@ import com.travelmate.payment_service.entity.Paiement;
 import com.travelmate.payment_service.entity.Remboursement;
 import com.travelmate.payment_service.enums.StatutPaiement;
 import com.travelmate.payment_service.enums.StatutRemboursement;
+import com.travelmate.payment_service.producer.PaiementProducer;
 import com.travelmate.payment_service.repository.PaiementRepository;
 import com.travelmate.payment_service.repository.RemboursementRepository;
 import com.travelmate.payment_service.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,11 +27,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RemboursementService {
 
+    private static final ZoneId ZONE = ZoneId.of("Africa/Tunis");
+
     private final RemboursementRepository repo;
     private final PaiementRepository paiementRepo;
-    private final JdbcTemplate jdbc;
-
-    private static final ZoneId ZONE = ZoneId.of("Africa/Tunis");
+    private final PaiementProducer paiementProducer;   // ✅ ajouté
 
     public List<Remboursement> rechercher(Long paiementId) {
         Long uid = CurrentUser.isAdmin() ? null : CurrentUser.id();
@@ -49,22 +47,16 @@ public class RemboursementService {
 
     @Transactional
     public Remboursement creer(RemboursementRequest data) {
-        // 1. Crée le paiement
-        Paiement p = new Paiement();
-        p.setUtilisateurId(CurrentUser.id());
-        p.setReference("PAY-" + LocalDate.now(ZONE).format(DateTimeFormatter.BASIC_ISO_DATE)
-                + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        p.setReservationReference("RES-" + LocalDate.now(ZONE).format(DateTimeFormatter.BASIC_ISO_DATE)
-                + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        p.setReservationId(jdbc.queryForObject("SELECT nextval('reservation_id_seq')", Long.class));
-        p.setTypeReservation(data.typeReservation());
-        p.setMontant(data.montant());
-        p.setDevise(data.devise() == null ? "EUR" : data.devise());
-        p.setMethodePaiement(data.methodePaiement());
-        p.setStatut(data.statut() == null ? StatutPaiement.EN_ATTENTE : data.statut());
-        paiementRepo.save(p);
+        Paiement p = paiementRepo
+                .findTopByUtilisateurIdAndStatutOrderByDateCreationDesc(CurrentUser.id(), StatutPaiement.REUSSI)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Aucun paiement réussi à rembourser"));
 
-        // 2. Crée le remboursement lié
+        if (repo.existsByPaiementId(p.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ce paiement a déjà une demande de remboursement");
+        }
+
         Remboursement r = new Remboursement();
         r.setPaiement(p);
         r.setMontantInitial(p.getMontant());
@@ -75,7 +67,15 @@ public class RemboursementService {
                 "RMB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         r.setDateCreation(LocalDateTime.now(ZONE));
         calculer(r);
-        return repo.save(r);
+
+        Remboursement saved = repo.save(r);
+
+        // ✅ Asynchrone : publie l'événement dans RabbitMQ
+        paiementProducer.envoyerNotification(
+                "Nouveau remboursement : " + saved.getReferenceRemboursementPasserelle()
+                        + " (" + saved.getMontantRembourse() + ")");
+
+        return saved;
     }
 
     @Transactional
@@ -111,20 +111,10 @@ public class RemboursementService {
     public RemboursementResponse versResponse(Remboursement r) {
         Paiement p = r.getPaiement();
         return new RemboursementResponse(
-                r.getId(),
-                p.getTypeReservation(),
-                p.getMontant(),
-                p.getDevise(),
-                p.getMethodePaiement(),
-                r.getStatut(),
-                r.getMontantInitial(),
-                r.getTauxRetenue(),
-                r.getMontantRetenu(),
-                r.getMontantRembourse(),
-                r.getMotif(),
-                r.getReferenceRemboursementPasserelle(),
-                r.getDateCreation(),
-                p.getReference()
-        );
+                r.getId(), p.getTypeReservation(), p.getMontant(), p.getDevise(),
+                p.getMethodePaiement(), r.getStatut(), r.getMontantInitial(),
+                r.getTauxRetenue(), r.getMontantRetenu(), r.getMontantRembourse(),
+                r.getMotif(), r.getReferenceRemboursementPasserelle(),
+                r.getDateCreation(), p.getReference());
     }
 }
