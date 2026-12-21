@@ -1,5 +1,6 @@
 package com.travelmate.payment_service.controller;
 
+import com.travelmate.payment_service.dto.PaiementRequest;
 import com.travelmate.payment_service.entity.Paiement;
 import com.travelmate.payment_service.enums.StatutPaiement;
 import com.travelmate.payment_service.service.PaiementService;
@@ -7,16 +8,19 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/payments")
 @RequiredArgsConstructor
 public class PaiementController {
+
     private final PaiementService service;
 
     @GetMapping
-    public List<Paiement> lister(@RequestParam(required = false) Long utilisateurId, @RequestParam(required = false) StatutPaiement statut) {
+    public List<Paiement> lister(@RequestParam(required = false) Long utilisateurId,
+                                 @RequestParam(required = false) StatutPaiement statut) {
         return service.rechercher(utilisateurId, statut);
     }
 
@@ -32,13 +36,13 @@ public class PaiementController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Paiement creer(@Valid @RequestBody Paiement paiement) {
-        return service.creer(paiement);
+    public Paiement creer(@Valid @RequestBody PaiementRequest request) {
+        return service.creer(request);
     }
 
     @PutMapping("/{id}")
-    public Paiement modifier(@PathVariable Long id, @Valid @RequestBody Paiement paiement) {
-        return service.modifier(id, paiement);
+    public Paiement modifier(@PathVariable Long id, @Valid @RequestBody PaiementRequest request) {
+        return service.modifier(id, request);
     }
 
     @DeleteMapping("/{id}")
