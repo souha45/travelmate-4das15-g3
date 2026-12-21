@@ -15,6 +15,12 @@ public interface PaiementRepository extends JpaRepository<Paiement, Long> {
 
     Optional<Paiement> findTopByUtilisateurIdOrderByDateCreationDesc(Long utilisateurId);
 
+    // ✅ AJOUT : méthode utilisée par RemboursementService
+    Optional<Paiement> findTopByUtilisateurIdAndStatutOrderByDateCreationDesc(
+            Long utilisateurId,
+            StatutPaiement statut
+    );
+
     @Query("SELECT p FROM Paiement p " +
             "WHERE (:userId IS NULL OR p.utilisateurId = :userId) " +
             "AND (:statut IS NULL OR p.statut = :statut) " +

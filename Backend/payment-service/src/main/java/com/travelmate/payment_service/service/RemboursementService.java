@@ -33,8 +33,7 @@ public class RemboursementService {
     private final PaiementRepository paiementRepo;
     private final JdbcTemplate jdbc;
 
-    /** Fuseau horaire explicite pour éviter les comportements dépendants de l'environnement. */
-    private static final ZoneId ZONE = ZoneId.of("Europe/Paris");
+    private static final ZoneId ZONE = ZoneId.of("Africa/Tunis");
 
     public List<Remboursement> rechercher(Long paiementId) {
         Long uid = CurrentUser.isAdmin() ? null : CurrentUser.id();
@@ -50,7 +49,7 @@ public class RemboursementService {
 
     @Transactional
     public Remboursement creer(RemboursementRequest data) {
-        // 1. Crée le paiement à partir des infos du body
+        // 1. Crée le paiement
         Paiement p = new Paiement();
         p.setUtilisateurId(CurrentUser.id());
         p.setReference("PAY-" + LocalDate.now(ZONE).format(DateTimeFormatter.BASIC_ISO_DATE)
@@ -69,7 +68,7 @@ public class RemboursementService {
         Remboursement r = new Remboursement();
         r.setPaiement(p);
         r.setMontantInitial(p.getMontant());
-        r.setTauxRetenue(data.tauxRetenue());
+        r.setTauxRetenue(data.tauxRetenue() == null ? BigDecimal.ZERO : data.tauxRetenue());
         r.setMotif(data.motif());
         r.setStatut(StatutRemboursement.EN_ATTENTE);
         r.setReferenceRemboursementPasserelle(
@@ -82,7 +81,7 @@ public class RemboursementService {
     @Transactional
     public Remboursement modifier(Long id, RemboursementRequest data) {
         Remboursement r = trouver(id);
-        r.setTauxRetenue(data.tauxRetenue());
+        r.setTauxRetenue(data.tauxRetenue() == null ? BigDecimal.ZERO : data.tauxRetenue());
         r.setMotif(data.motif());
         calculer(r);
         return repo.save(r);
@@ -94,12 +93,17 @@ public class RemboursementService {
     }
 
     private void calculer(Remboursement r) {
-        if (r.getTauxRetenue() == null) r.setTauxRetenue(BigDecimal.ZERO);
-        BigDecimal retenu = r.getMontantInitial().multiply(r.getTauxRetenue())
+        if (r.getTauxRetenue() == null) {
+            r.setTauxRetenue(BigDecimal.ZERO);
+        }
+        BigDecimal retenu = r.getMontantInitial()
+                .multiply(r.getTauxRetenue())
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal rembourse = r.getMontantInitial().subtract(retenu);
-        if (rembourse.signum() <= 0)
+
+        if (rembourse.signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Montant remboursé nul");
+        }
         r.setMontantRetenu(retenu);
         r.setMontantRembourse(rembourse);
     }
