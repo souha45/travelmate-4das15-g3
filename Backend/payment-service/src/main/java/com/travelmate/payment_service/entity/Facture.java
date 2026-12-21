@@ -1,5 +1,6 @@
 package com.travelmate.payment_service.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.travelmate.payment_service.enums.StatutFacture;
 import jakarta.persistence.*;
 import jakarta.validation.Valid;
@@ -31,6 +32,7 @@ public class Facture {
     @NotNull
     @OneToOne(optional = false)
     @JoinColumn(name = "paiement_id", nullable = false, unique = true)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private Paiement paiement;
 
     @Column(nullable = false, precision = 10, scale = 2)

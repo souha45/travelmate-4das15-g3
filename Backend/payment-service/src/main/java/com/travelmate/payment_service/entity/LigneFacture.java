@@ -1,5 +1,6 @@
 package com.travelmate.payment_service.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -35,6 +36,7 @@ public class LigneFacture {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal prixUnitaire;
 
+    @JsonIgnore
     @ManyToOne(optional = false)
     @JoinColumn(name = "facture_id", nullable = false)
     private Facture facture;
