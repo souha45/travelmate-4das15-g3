@@ -6,6 +6,7 @@ import com.travelmate.hebergement.dtos.HebergementRequest;
 import com.travelmate.hebergement.dtos.HebergementResponse;
 import com.travelmate.hebergement.entities.Equipement;
 import com.travelmate.hebergement.entities.Hebergement;
+import com.travelmate.hebergement.enums.TypeHebergement;
 import com.travelmate.hebergement.repositories.EquipementRepository;
 import com.travelmate.hebergement.repositories.HebergementRepository;
 import com.travelmate.hebergement.security.CurrentUser;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,6 +45,21 @@ public class HebergementService {
     public HebergementResponse create(HebergementRequest request) {
         Long partenaireId = CurrentUser.id();
         verificationUtilisateurService.verifierPartenaireActif(partenaireId);
+
+        // Validations des données
+        if (request.getNom() == null || request.getNom().trim().isEmpty()) {
+            throw new RuntimeException("Le nom de l'hébergement est obligatoire");
+        }
+        if (request.getAdresse() == null || request.getAdresse().trim().isEmpty()) {
+            throw new RuntimeException("L'adresse de l'hébergement est obligatoire");
+        }
+        if (request.getEtoiles() == null || request.getEtoiles() < 1 || request.getEtoiles() > 5) {
+            throw new RuntimeException("Le nombre d'étoiles doit être entre 1 et 5");
+        }
+        if (request.getType() == null || !Arrays.asList(TypeHebergement.values()).contains(request.getType())) {
+            throw new RuntimeException("Le type d'hébergement est invalide (HOTEL, APPARTEMENT, CHAMBRE_HOTE, AUBERGE, VILLA)");
+        }
+
         Hebergement hebergement = mapper.toEntity(request);
         hebergement.setPartenaireId(partenaireId);
         Hebergement saved = repository.save(hebergement);
