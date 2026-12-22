@@ -32,4 +32,5 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     boolean existsByVolId(Long volId);
 
     List<Reservation> findByVolCompagniePartenaireId(Long partenaireId);
-}
+    // NOUVEAU : vérifier si un utilisateur a des réservations actives
+    boolean existsByUserIdAndStatutReservationIn(Long userId, Collection<StatutReservation> statuts);}

@@ -33,4 +33,7 @@ public class ApiException extends RuntimeException {
     public static ApiException badRequest(String m) {
         return new ApiException(HttpStatus.BAD_REQUEST, m);
     }
+    public static ApiException serviceUnavailable(String m) {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, m);
+    }
 }

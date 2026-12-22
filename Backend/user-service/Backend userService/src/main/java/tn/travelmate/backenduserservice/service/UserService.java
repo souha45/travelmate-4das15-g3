@@ -1,5 +1,6 @@
 package tn.travelmate.backenduserservice.service;
 
+import feign.FeignException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -7,6 +8,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.travelmate.backenduserservice.client.BookingClient;
 import tn.travelmate.backenduserservice.dto.Dtos.*;
 import tn.travelmate.backenduserservice.ennum.NomRole;
 import tn.travelmate.backenduserservice.ennum.StatutCompte;
@@ -14,6 +16,7 @@ import tn.travelmate.backenduserservice.entity.ProfilPartenaire;
 import tn.travelmate.backenduserservice.entity.Role;
 import tn.travelmate.backenduserservice.entity.Utilisateur;
 import tn.travelmate.backenduserservice.exception.ApiException;
+import tn.travelmate.backenduserservice.producer.UserProducer;
 import tn.travelmate.backenduserservice.repository.RoleRepository;
 import tn.travelmate.backenduserservice.repository.UtilisateurRepository;
 import tn.travelmate.backenduserservice.security.JwtService;
@@ -30,14 +33,18 @@ public class UserService {
     private final PasswordEncoder encoder;
     private final UserMapper mapper;
     private final JwtService jwt;
+    private final BookingClient bookingClient;
+    private final UserProducer userProducer;
 
     public UserService(UtilisateurRepository users, RoleRepository roles, PasswordEncoder encoder,
-                       UserMapper mapper, JwtService jwt) {
+                       UserMapper mapper, JwtService jwt,BookingClient bookingClient,UserProducer userProducer) {
         this.users = users;
         this.roles = roles;
         this.encoder = encoder;
         this.mapper = mapper;
         this.jwt = jwt;
+        this.bookingClient = bookingClient;
+        this.userProducer = userProducer;
     }
 
     // ------------------------------------------------------------------ inscription / connexion (tous les rôles)
@@ -59,7 +66,19 @@ public class UserService {
         } else {
             u.setStatut(StatutCompte.ACTIF);
         }
-        return mapper.toUser(users.save(u));
+
+        Utilisateur saved = users.save(u);
+
+        // Message texte simple (comme dans l'atelier)
+        String message;
+        if (nomRole == NomRole.PARTENAIRE) {
+            message = "Nouveau partenaire inscrit : " + saved.getEmail() + " (en attente de validation)";
+        } else {
+            message = "Nouvel utilisateur inscrit : " + saved.getEmail();
+        }
+        userProducer.envoyerNotification(message);
+
+        return mapper.toUser(saved);
     }
 
     @Transactional(readOnly = true)
@@ -105,9 +124,23 @@ public class UserService {
     }
 
     public void supprimer(Long id) {
-        users.delete(trouver(id));
-    }
+        Utilisateur u = trouver(id);
 
+        boolean aDesReservations;
+        try {
+            aDesReservations = bookingClient.hasActiveBookings(id);
+        } catch (FeignException e) {
+            throw ApiException.serviceUnavailable(
+                    "Impossible de vérifier les réservations : service Vols indisponible");
+        }
+
+        if (aDesReservations) {
+            throw ApiException.conflict(
+                    "Impossible de supprimer : l'utilisateur a des réservations en cours");
+        }
+
+        users.delete(u);
+    }
     // ------------------------------------------------------------------ administration
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> lister(NomRole role, StatutCompte statut, int page, int size) {
