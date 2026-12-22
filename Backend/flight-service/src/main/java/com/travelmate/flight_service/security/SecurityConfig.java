@@ -41,6 +41,8 @@ public class SecurityConfig {
                         .accessDeniedHandler((req, res, ex) -> ecrire(req, res, HttpStatus.FORBIDDEN,
                                 "Accès refusé : votre rôle ne permet pas cette action")))
                 .authorizeHttpRequests(a -> a
+                        .requestMatchers("/internal/**").permitAll()
+
                         // --- Public ---
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/error").permitAll()
                         .requestMatchers(GET, "/api/vols/recherche").permitAll()
