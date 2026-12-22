@@ -93,6 +93,16 @@
 			<scope>test</scope>
 		</dependency>
 
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-rabbitmq</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-rabbitmq-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<!-- JWT : vérification des tokens signés par user-service (même version que flight-service) -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>

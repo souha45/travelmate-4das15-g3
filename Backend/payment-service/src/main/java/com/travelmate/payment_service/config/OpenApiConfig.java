@@ -15,19 +15,15 @@ public class OpenApiConfig {
 
     @Bean
     public OpenAPI customOpenAPI() {
-        // Définit explicitement l'URL de l'API Gateway
         Server gatewayServer = new Server();
         gatewayServer.setUrl("http://localhost:8088");
         gatewayServer.setDescription("API Gateway");
 
         return new OpenAPI()
                 .servers(List.of(gatewayServer))
-                .components(new Components()
-                        .addSecuritySchemes("bearerAuth",
-                                new SecurityScheme()
-                                        .type(SecurityScheme.Type.HTTP)
-                                        .scheme("bearer")
-                                        .bearerFormat("JWT")))
+                .components(new Components().addSecuritySchemes("bearerAuth",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP)
+                                .scheme("bearer").bearerFormat("JWT")))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
     }
 }

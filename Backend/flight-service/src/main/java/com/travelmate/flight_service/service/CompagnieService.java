@@ -4,6 +4,8 @@ import com.travelmate.flight_service.dto.CompagnieRequest;
 import com.travelmate.flight_service.dto.CompagnieResponse;
 import com.travelmate.flight_service.entity.Compagnie;
 import com.travelmate.flight_service.enums.StatutCompagnie;
+import com.travelmate.flight_service.event.EvenementPublisher;
+import com.travelmate.flight_service.event.TypeEvenement;
 import com.travelmate.flight_service.exception.BusinessException;
 import com.travelmate.flight_service.exception.DuplicateResourceException;
 import com.travelmate.flight_service.exception.ResourceNotFoundException;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +26,7 @@ public class CompagnieService {
     private final CompagnieRepository compagnieRepository;
     private final CompagnieMapper mapper;
     private final VerificationUtilisateurService verificationUtilisateur;
+    private final EvenementPublisher evenementPublisher;
 
     /** Le partenaire connecté crée SA compagnie (une seule). partenaireId vient du token. */
     @Transactional
@@ -94,8 +98,11 @@ public class CompagnieService {
                     throw new DuplicateResourceException("Le code '" + code + "' est déjà utilisé");
                 });
 
-        mapper.updateEntity(compagnie, request);
-        return mapper.toResponse(compagnieRepository.save(compagnie));
+        compagnie.setStatut(StatutCompagnie.SUSPENDUE);
+        Compagnie suspendue = compagnieRepository.save(compagnie);
+        evenementPublisher.publier(TypeEvenement.COMPAGNIE_SUSPENDUE, suspendue.getPartenaireId(),
+                suspendue.getCodeCompagnie(), Map.of("nomCompagnie", suspendue.getNomCompagnie()));
+        return mapper.toResponse(suspendue);
     }
 
     /** DELETE : pas de suppression, la compagnie passe INACTIVE et ses vols sont masqués. */

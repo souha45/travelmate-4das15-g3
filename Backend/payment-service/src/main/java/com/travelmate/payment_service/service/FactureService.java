@@ -4,6 +4,7 @@ import com.travelmate.payment_service.dto.FactureRequest;
 import com.travelmate.payment_service.entity.Facture;
 import com.travelmate.payment_service.entity.LigneFacture;
 import com.travelmate.payment_service.entity.Paiement;
+import com.travelmate.payment_service.producer.PaiementProducer;
 import com.travelmate.payment_service.repository.FactureRepository;
 import com.travelmate.payment_service.repository.PaiementRepository;
 import com.travelmate.payment_service.security.CurrentUser;
@@ -27,6 +28,7 @@ public class FactureService {
 
     private final FactureRepository factureRepo;
     private final PaiementRepository paiementRepo;
+    private final PaiementProducer paiementProducer;   // ✅ ajouté
 
     @Value("${payment.tva-rate:0.19}")
     private BigDecimal tvaRate;
@@ -54,6 +56,11 @@ public class FactureService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Aucun paiement trouvé pour cet utilisateur"));
 
+        if (factureRepo.existsByPaiementId(p.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le dernier paiement a déjà une facture");
+        }
+
         Facture f = new Facture();
         f.setPaiement(p);
         f.setNumeroFacture("FAC-" + Year.now() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
@@ -61,7 +68,15 @@ public class FactureService {
         f.setDateEmission(LocalDateTime.now());
         remplacerLignes(f, r.lignes());
         calculerTotaux(f);
-        return factureRepo.save(f);
+
+        Facture saved = factureRepo.save(f);
+
+        // ✅ Asynchrone : publie l'événement dans RabbitMQ
+        paiementProducer.envoyerNotification(
+                "Nouvelle facture : " + saved.getNumeroFacture()
+                        + " (" + saved.getMontantTtc() + ")");
+
+        return saved;
     }
 
     @Transactional

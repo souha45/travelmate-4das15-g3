@@ -1,6 +1,7 @@
 package com.travelmate.destination_service.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
+import com.travelmate.destination_service.client.OpenMeteoClient;
 import com.travelmate.destination_service.dto.MeteoActuelle;
 import com.travelmate.destination_service.dto.MeteoReponse;
 import com.travelmate.destination_service.dto.PrevisionMeteo;
@@ -10,8 +11,6 @@ import com.travelmate.destination_service.model.Destination;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 @RequiredArgsConstructor
@@ -27,8 +28,10 @@ public class MeteoService {
 
     private static final Duration DUREE_CACHE = Duration.ofMinutes(30);
 
+    private static final Logger log = LoggerFactory.getLogger(MeteoService.class);
+
     private final DestinationService destinationService;
-    private final RestClient restClient;
+    private final OpenMeteoClient openMeteoClient;
     private final Map<String, Entree> cache = new ConcurrentHashMap<>();
 
     private record Entree(MeteoReponse valeur, Instant date) {}
@@ -47,6 +50,7 @@ public class MeteoService {
             cache.put(destinationId, new Entree(meteo, Instant.now()));
             return meteo;
         } catch (RuntimeException e) {
+            log.error("Échec météo pour la destination {}", destinationId, e);
             if (entree != null) {
                 return entree.valeur();   // météo périmée plutôt que rien
             }
@@ -56,19 +60,11 @@ public class MeteoService {
 
     private MeteoReponse appeler(Destination d) {
         Coordonnees c = d.getCoordonnees();
-        String url = UriComponentsBuilder.fromUriString("https://api.open-meteo.com/v1/forecast")
-                .queryParam("latitude", c.getLatitude())
-                .queryParam("longitude", c.getLongitude())
-                .queryParam("current", "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code")
-                .queryParam("daily", "temperature_2m_max,temperature_2m_min,wind_speed_10m_max,weather_code")
-                .queryParam("forecast_days", 7)
-                .queryParam("timezone", "auto")
-                .build().toUriString();
-
-        JsonNode racine = restClient.get()
-                .uri(java.net.URI.create(url))
-                .retrieve()
-                .body(JsonNode.class);
+        JsonNode racine = openMeteoClient.previsions(
+                c.getLatitude(), c.getLongitude(),
+                "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
+                "temperature_2m_max,temperature_2m_min,wind_speed_10m_max,weather_code",
+                7, "auto");
         JsonNode courant = racine.get("current");
         JsonNode jours = racine.get("daily");
 
@@ -81,7 +77,7 @@ public class MeteoService {
         List<PrevisionMeteo> previsions = new ArrayList<>();
         for (int i = 0; i < jours.get("time").size(); i++) {
             previsions.add(new PrevisionMeteo(
-                    LocalDate.parse(jours.get("time").get(i).asText()),
+                    LocalDate.parse(jours.get("time").get(i).asString()),
                     jours.get("temperature_2m_min").get(i).asDouble(),
                     jours.get("temperature_2m_max").get(i).asDouble(),
                     condition(jours.get("weather_code").get(i).asInt()),

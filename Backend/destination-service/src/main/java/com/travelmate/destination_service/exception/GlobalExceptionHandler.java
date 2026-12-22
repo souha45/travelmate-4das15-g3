@@ -1,5 +1,8 @@
 package com.travelmate.destination_service.exception;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,5 +49,20 @@ public class GlobalExceptionHandler {
         corps.put("message", message);
         corps.put("timestamp", java.time.LocalDateTime.now().toString());
         return ResponseEntity.status(status).body(corps);
+    }
+
+    @ExceptionHandler(RetryableException.class)
+    public ResponseEntity<Map<String, Object>> serviceIndisponible(RetryableException e) {
+        return corps(HttpStatus.SERVICE_UNAVAILABLE, "Service distant indisponible, réessayez plus tard.");
+    }
+
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<Map<String, Object>> reponseIllisible(DecodeException e) {
+        return corps(HttpStatus.BAD_GATEWAY, "Réponse du service distant illisible.");
+    }
+
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<Map<String, Object>> erreurDistante(FeignException e) {
+        return corps(HttpStatus.BAD_GATEWAY, "Erreur du service distant.");
     }
 }

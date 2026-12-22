@@ -50,11 +50,14 @@ services:
     ports:
       - "8082:8082"
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       eureka-server:
         condition: service_started
       mysql:
         condition: service_healthy
     environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/flight_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Africa/Tunis
       SPRING_DATASOURCE_USERNAME: root
@@ -70,11 +73,14 @@ services:
     ports:
       - "8087:8087"
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       eureka-server:
         condition: service_started
       mysql:
         condition: service_healthy
     environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Africa/Tunis
       SPRING_DATASOURCE_USERNAME: root
@@ -205,10 +211,15 @@ services:
     image: rabbitmq:3-management
     container_name: rabbitmq
     ports:
-      - "15672:15672"   # interface web : guest / guest
+      - "15673:15672"   # interface web : http://localhost:15673 (guest / guest)
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 10s
+      retries: 10
 
 volumes:
   postgres_data:

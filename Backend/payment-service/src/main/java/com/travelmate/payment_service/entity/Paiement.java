@@ -8,41 +8,53 @@ import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "paiement", uniqueConstraints = @UniqueConstraint(name = "uk_paiement_reservation", columnNames = {"type_reservation", "reservation_id"}))
+@Table(name = "paiement")
 @Getter @Setter @NoArgsConstructor
 public class Paiement {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(nullable = false, unique = true, length = 40)
     private String reference;
 
-    @NotNull @Column(nullable = false)
+    @Column(nullable = false, unique = true)
     private Long reservationId;
 
     @Column(length = 40)
     private String reservationReference;
 
-    @NotNull @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20)
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
     private TypeReservation typeReservation;
 
-    @NotNull @Column(nullable = false)
+    @NotNull
+    @Column(nullable = false)
     private Long utilisateurId;
 
-    @NotNull @DecimalMin("0.01") @Column(nullable = false, precision = 10, scale = 2)
+    @NotNull
+    @DecimalMin("0.01")
+    @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal montant;
 
-    @NotBlank @Size(min = 3, max = 3) @Column(nullable = false, length = 3)
+    @NotBlank
+    @Size(min = 3, max = 3)
+    @Column(nullable = false, length = 3)
     private String devise = "EUR";
 
-    @Enumerated(EnumType.STRING) @Column(length = 20)
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
     private MethodePaiement methodePaiement;
 
-    @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
     private StatutPaiement statut = StatutPaiement.EN_ATTENTE;
 
     @Column(length = 100)
@@ -59,6 +71,14 @@ public class Paiement {
     @Column(name = "date_mise_a_jour")
     private LocalDateTime dateMiseAJour;
 
-    @PrePersist void onCreate() { dateCreation = LocalDateTime.now(); dateMiseAJour = dateCreation; }
-    @PreUpdate void onUpdate() { dateMiseAJour = LocalDateTime.now(); }
+    @PrePersist
+    void onCreate() {
+        dateCreation = LocalDateTime.now();
+        dateMiseAJour = dateCreation;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        dateMiseAJour = LocalDateTime.now();
+    }
 }
