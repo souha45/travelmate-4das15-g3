@@ -11,6 +11,8 @@ import com.travelmate.flight_service.enums.StatutCompagnie;
 import com.travelmate.flight_service.enums.StatutModeration;
 import com.travelmate.flight_service.enums.StatutReservation;
 import com.travelmate.flight_service.enums.StatutVol;
+import com.travelmate.flight_service.event.EvenementPublisher;
+import com.travelmate.flight_service.event.TypeEvenement;
 import com.travelmate.flight_service.exception.BusinessException;
 import com.travelmate.flight_service.exception.DuplicateResourceException;
 import com.travelmate.flight_service.exception.InvalidRequestException;
@@ -28,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +41,7 @@ public class VolService {
     private final AeroportRepository aeroportRepository;
     private final ReservationRepository reservationRepository;
     private final VolMapper mapper;
+    private final EvenementPublisher evenementPublisher;
 
     // ---------- CRUD ----------
 
@@ -210,7 +214,13 @@ public class VolService {
         vol.setDateHeureDepart(request.nouvelleDateHeureDepart());
         vol.setDateHeureArrivee(request.nouvelleDateHeureArrivee());
         vol.setStatutVol(StatutVol.RETARD);
-        return mapper.toResponse(volRepository.save(vol));
+        Vol sauvegarde = volRepository.save(vol);
+        reservationRepository.findByVolIdAndStatutReservationIn(
+                        id, List.of(StatutReservation.EN_ATTENTE, StatutReservation.CONFIRMEE))
+                .forEach(r -> evenementPublisher.publier(TypeEvenement.VOL_RETARDE, r.getUserId(), r.getReference(),
+                        Map.of("numeroVol", sauvegarde.getNumeroVol(),
+                                "nouveauDepart", request.nouvelleDateHeureDepart().toString())));
+        return mapper.toResponse(sauvegarde);
     }
 
     @Transactional
@@ -229,7 +239,9 @@ public class VolService {
                 id, List.of(StatutReservation.EN_ATTENTE, StatutReservation.CONFIRMEE));
         actives.forEach(Reservation::annuler);
         reservationRepository.saveAll(actives);
-        // TODO (inter-services) : rembourser via payment-service et notifier via notification-service
+        actives.forEach(r -> evenementPublisher.publier(TypeEvenement.VOL_ANNULE,
+                r.getUserId(), r.getReference(), Map.of("numeroVol", vol.getNumeroVol())));
+        // TODO (inter-services) : rembourser via payment-service
 
         return mapper.toResponse(volRepository.save(vol));
     }

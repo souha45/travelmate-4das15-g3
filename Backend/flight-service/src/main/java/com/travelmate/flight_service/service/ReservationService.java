@@ -8,6 +8,8 @@ import com.travelmate.flight_service.enums.StatutCompagnie;
 import com.travelmate.flight_service.enums.StatutModeration;
 import com.travelmate.flight_service.enums.StatutReservation;
 import com.travelmate.flight_service.enums.StatutVol;
+import com.travelmate.flight_service.event.EvenementPublisher;
+import com.travelmate.flight_service.event.TypeEvenement;
 import com.travelmate.flight_service.exception.BusinessException;
 import com.travelmate.flight_service.exception.ForbiddenException;
 import com.travelmate.flight_service.exception.InvalidRequestException;
@@ -27,10 +29,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -44,6 +43,7 @@ public class ReservationService {
     private final VolRepository volRepository;
     private final ReservationMapper mapper;
     private final PassagerMapper passagerMapper;
+    private final EvenementPublisher evenementPublisher;
 
     @Value("${flight.reservation.duree-expiration-minutes:30}")
     private long dureeExpirationMinutes;
@@ -91,7 +91,9 @@ public class ReservationService {
 
         vol.reserverPlaces(nb);          // décrémente nbrePlacesDispo
         volRepository.save(vol);         // @Version : échoue si un autre client a réservé entre-temps
-        return mapper.toResponse(reservationRepository.save(reservation));
+        Reservation enregistree = reservationRepository.save(reservation);
+        publier(TypeEvenement.RESERVATION_CREEE, enregistree);
+        return mapper.toResponse(enregistree);
     }
 
     // ---------- Lecture ----------
@@ -198,7 +200,9 @@ public class ReservationService {
         }
         r.setPaiementId(request.paiementId());
         r.confirmer();
-        return mapper.toResponse(reservationRepository.save(r));
+        Reservation confirmee = reservationRepository.save(r);
+        publier(TypeEvenement.RESERVATION_CONFIRMEE, confirmee);
+        return mapper.toResponse(confirmee);
     }
 
     @Transactional
@@ -213,8 +217,9 @@ public class ReservationService {
         libererPlaces(r);
         r.annuler();
         // TODO (inter-services) : si CONFIRMEE, demander le remboursement à payment-service
-        //                         et publier un événement pour notification-service
-        return mapper.toResponse(reservationRepository.save(r));
+        Reservation annulee = reservationRepository.save(r);
+        publier(TypeEvenement.RESERVATION_ANNULEE, annulee);
+        return mapper.toResponse(annulee);
     }
 
     @Transactional
@@ -248,6 +253,7 @@ public class ReservationService {
     private void expirerInterne(Reservation r) {
         libererPlaces(r);
         r.expirer();
+        publier(TypeEvenement.RESERVATION_EXPIREE, r);
     }
 
     private void libererPlaces(Reservation r) {
@@ -327,5 +333,10 @@ public class ReservationService {
 
     private String normaliser(String valeur) {
         return valeur.trim().toUpperCase();
+    }
+
+    private void publier(TypeEvenement type, Reservation r) {
+        evenementPublisher.publier(type, r.getUserId(), r.getReference(),
+                Map.of("numeroVol", r.getVol().getNumeroVol()));
     }
 }
