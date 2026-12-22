@@ -13,6 +13,7 @@ import java.util.Optional;
 public class VehiculeService {
 
     private final VehiculeRepository vehiculeRepository;
+    private final VerificationUtilisateurService verificationUtilisateurService;
 
     public List<Vehicule> findAll() {
         return vehiculeRepository.findAll();
@@ -23,6 +24,9 @@ public class VehiculeService {
     }
 
     public Vehicule save(Vehicule vehicule) {
+        if (vehicule.getPartenaireId() != null) {
+            verificationUtilisateurService.verifierPartenaireActif(vehicule.getPartenaireId());
+        }
         return vehiculeRepository.save(vehicule);
     }
 
