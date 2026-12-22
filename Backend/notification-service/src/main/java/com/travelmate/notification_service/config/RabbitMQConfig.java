@@ -20,6 +20,7 @@ public class RabbitMQConfig {
     public static final String TRANSPORT_QUEUE = "transportQueue";
     public static final String EXCHANGE = "travelmate.events";
     public static final String QUEUE_NOTIFICATIONS = "notification.queue";
+    public static final String USER_QUEUE = "userQueue";
 
     /** Le bureau de tri : durable, il survit au redémarrage de RabbitMQ. */
     @Bean
@@ -65,5 +66,9 @@ public class RabbitMQConfig {
     @Bean
     public Queue transportQueue() {
         return new Queue(TRANSPORT_QUEUE, true);
+    }
+    @Bean
+    public Queue userQueue() {
+        return new Queue(USER_QUEUE, true);
     }
 }
