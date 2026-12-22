@@ -19,35 +19,33 @@ import tn.travelmate.backenduserservice.exception.ApiException;
 import tn.travelmate.backenduserservice.producer.UserProducer;
 import tn.travelmate.backenduserservice.repository.RoleRepository;
 import tn.travelmate.backenduserservice.repository.UtilisateurRepository;
-import tn.travelmate.backenduserservice.security.JwtService;
 
 /**
- * Logique métier du service Utilisateurs : inscription, connexion (JWT), CRUD des comptes, administration.
- * Les droits (propriétaire ou administrateur) sont vérifiés dans les contrôleurs.
+ * Logique métier du service Utilisateurs : inscription, connexion, CRUD des comptes, administration.
+ * L'authentification (jeton) est déléguée à Keycloak (OAuth2 / OpenID Connect).
  */
 @Service
 @Transactional
 public class UserService {
+
     private final UtilisateurRepository users;
     private final RoleRepository roles;
     private final PasswordEncoder encoder;
     private final UserMapper mapper;
-    private final JwtService jwt;
     private final BookingClient bookingClient;
     private final UserProducer userProducer;
 
     public UserService(UtilisateurRepository users, RoleRepository roles, PasswordEncoder encoder,
-                       UserMapper mapper, JwtService jwt,BookingClient bookingClient,UserProducer userProducer) {
+                       UserMapper mapper, BookingClient bookingClient, UserProducer userProducer) {
         this.users = users;
         this.roles = roles;
         this.encoder = encoder;
         this.mapper = mapper;
-        this.jwt = jwt;
         this.bookingClient = bookingClient;
         this.userProducer = userProducer;
     }
 
-    // ------------------------------------------------------------------ inscription / connexion (tous les rôles)
+    // ------------------------------------------------------------------ inscription / connexion
     public UserResponse inscrire(RegisterRequest r) {
         NomRole nomRole = r.role() == null ? NomRole.VOYAGEUR : r.role();
         if (nomRole == NomRole.ADMINISTRATEUR) {
@@ -69,7 +67,7 @@ public class UserService {
 
         Utilisateur saved = users.save(u);
 
-        // Message texte simple (comme dans l'atelier)
+        // Message texte simple (communication asynchrone RabbitMQ)
         String message;
         if (nomRole == NomRole.PARTENAIRE) {
             message = "Nouveau partenaire inscrit : " + saved.getEmail() + " (en attente de validation)";
@@ -82,7 +80,7 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public AuthResponse connecter(LoginRequest r) {
+    public UserResponse connecter(LoginRequest r) {
         Utilisateur u = users.findByEmailIgnoreCase(r.email().trim())
                 .filter(x -> encoder.matches(r.password(), x.getMotDePasse()))
                 .orElseThrow(() -> ApiException.unauthorized("Email ou mot de passe incorrect"));
@@ -93,8 +91,7 @@ public class UserService {
             default -> {
             }
         }
-        String token = jwt.generer(u.getId(), u.getEmail(), mapper.nomsRoles(u));
-        return new AuthResponse(token, "Bearer", jwt.getExpirationSeconds(), mapper.toUser(u));
+        return mapper.toUser(u);
     }
 
     // ------------------------------------------------------------------ compte (propriétaire ou admin)
@@ -141,6 +138,7 @@ public class UserService {
 
         users.delete(u);
     }
+
     // ------------------------------------------------------------------ administration
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> lister(NomRole role, StatutCompte statut, int page, int size) {

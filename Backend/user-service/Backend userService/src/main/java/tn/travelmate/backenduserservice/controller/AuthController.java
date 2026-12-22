@@ -1,7 +1,5 @@
 package tn.travelmate.backenduserservice.controller;
 
-
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -28,8 +26,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Se connecter (tous les rôles) : renvoie le jeton JWT")
-    public Dtos.AuthResponse login(@Valid @RequestBody Dtos.LoginRequest r) {
+    @Operation(summary = "Vérifier les identifiants (le jeton JWT est délivré par Keycloak)")
+    public Dtos.UserResponse login(@Valid @RequestBody Dtos.LoginRequest r) {
         return service.connecter(r);
     }
 }

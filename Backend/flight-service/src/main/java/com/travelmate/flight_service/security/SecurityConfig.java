@@ -11,8 +11,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.access.AccessDeniedHandler;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -28,18 +29,22 @@ public class SecurityConfig {
     private static final String PARTENAIRE = "PARTENAIRE";
     private static final String VOYAGEUR = "VOYAGEUR";
 
-    private final JwtService jwtService;
+    private final KeycloakJwtConverter keycloakJwtConverter;
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        // Mêmes réponses JSON qu'avant, utilisées aussi quand le jeton est invalide ou expiré
+        AuthenticationEntryPoint nonAuthentifie = (req, res, ex) -> ecrire(req, res, HttpStatus.UNAUTHORIZED,
+                "Authentification requise : jeton absent, invalide ou expiré");
+        AccessDeniedHandler interdit = (req, res, ex) -> ecrire(req, res, HttpStatus.FORBIDDEN,
+                "Accès refusé : votre rôle ne permet pas cette action");
+
         http
-                .csrf(AbstractHttpConfigurer::disable)   // API stateless avec JWT : pas de session ni de cookie
+                .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(e -> e
-                        .authenticationEntryPoint((req, res, ex) -> ecrire(req, res, HttpStatus.UNAUTHORIZED,
-                                "Authentification requise : jeton absent, invalide ou expiré"))
-                        .accessDeniedHandler((req, res, ex) -> ecrire(req, res, HttpStatus.FORBIDDEN,
-                                "Accès refusé : votre rôle ne permet pas cette action")))
+                        .authenticationEntryPoint(nonAuthentifie)
+                        .accessDeniedHandler(interdit))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/internal/**").permitAll()
 
@@ -72,10 +77,13 @@ public class SecurityConfig {
                         .requestMatchers(POST, "/api/reservations").hasRole(VOYAGEUR)
                         .requestMatchers(PUT, "/api/reservations/*/expirer").hasRole(ADMIN)
 
-                        // Tout le reste (GET /api/vols/{id}, réservations...) : utilisateur connecté,
-                        // la propriété est vérifiée dans les services
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+                // NOUVEAU : flight est un "resource server" : Spring valide le jeton Keycloak
+                // (signature, émetteur, expiration) puis notre convertisseur construit l'utilisateur.
+                .oauth2ResourceServer(o -> o
+                        .jwt(j -> j.jwtAuthenticationConverter(keycloakJwtConverter))
+                        .authenticationEntryPoint(nonAuthentifie)
+                        .accessDeniedHandler(interdit));
         return http.build();
     }
 
