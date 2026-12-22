@@ -40,6 +40,11 @@ public class PaiementController {
         return service.creer(request);
     }
 
+    @PutMapping("/confirmer")
+    public Paiement confirmer() {
+        return service.confirmer();
+    }
+
     @PutMapping("/{id}")
     public Paiement modifier(@PathVariable Long id, @Valid @RequestBody PaiementRequest request) {
         return service.modifier(id, request);
