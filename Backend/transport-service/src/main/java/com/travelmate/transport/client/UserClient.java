@@ -8,5 +8,5 @@ import org.springframework.web.bind.annotation.PathVariable;
 public interface UserClient {
 
     @GetMapping("/internal/users/{id}")
-    com.travelmate.transport_service.client.UserIdentity trouverParId(@PathVariable("id") Long id);
+    UserIdentity trouverParId(@PathVariable("id") Long id);
 }

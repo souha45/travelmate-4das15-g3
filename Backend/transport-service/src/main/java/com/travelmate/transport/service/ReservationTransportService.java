@@ -1,6 +1,7 @@
 package com.travelmate.transport.service;
 
 import com.travelmate.transport.entity.ReservationTransport;
+import com.travelmate.transport.producer.TransportProducer;
 import com.travelmate.transport.repository.ReservationTransportRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import java.util.Optional;
 public class ReservationTransportService {
 
     private final ReservationTransportRepository reservationRepository;
+    private final TransportProducer transportProducer;
 
     public List<ReservationTransport> findAll() {
         return reservationRepository.findAll();
@@ -23,7 +25,9 @@ public class ReservationTransportService {
     }
 
     public ReservationTransport save(ReservationTransport reservation) {
-        return reservationRepository.save(reservation);
+        ReservationTransport saved = reservationRepository.save(reservation);
+        transportProducer.envoyerNotification("Nouvelle réservation transport disponible : " + saved.getId());
+        return saved;
     }
 
     public Optional<ReservationTransport> update(String id, ReservationTransport details) {

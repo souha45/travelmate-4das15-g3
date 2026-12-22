@@ -32,4 +32,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("UPDATE Notification n SET n.lue = true, n.dateLecture = :maintenant "
             + "WHERE n.userId = :userId AND n.lue = false")
     int marquerToutesLues(@Param("userId") Long userId, @Param("maintenant") LocalDateTime maintenant);
+
+    boolean existsByEventId(String eventId);
 }

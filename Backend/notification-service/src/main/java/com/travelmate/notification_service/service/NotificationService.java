@@ -4,19 +4,27 @@ import com.travelmate.notification_service.dto.*;
 import com.travelmate.notification_service.entity.Notification;
 import com.travelmate.notification_service.enums.CanalNotification;
 import com.travelmate.notification_service.enums.StatutNotification;
+import com.travelmate.notification_service.enums.TypeNotification;
+import com.travelmate.notification_service.event.EvenementNotification;
 import com.travelmate.notification_service.exception.ResourceNotFoundException;
 import com.travelmate.notification_service.repository.NotificationRepository;
 import com.travelmate.notification_service.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
+
+    /** Fuseau horaire explicite pour éviter les comportements dépendants de l'environnement. */
+    private static final ZoneId ZONE = ZoneId.of("Europe/Paris");
 
     private final NotificationRepository repository;
 
@@ -37,7 +45,7 @@ public class NotificationService {
         n.setCanal(canal);
         if (canal == CanalNotification.IN_APP) {
             n.setStatut(StatutNotification.ENVOYEE);          // visible dans l'application dès maintenant
-            n.setDateEnvoi(LocalDateTime.now());
+            n.setDateEnvoi(LocalDateTime.now(ZONE));
         } else {
             n.setStatut(StatutNotification.EN_ATTENTE);       // sera envoyé quand l'envoi d'email sera développé
         }
@@ -78,7 +86,7 @@ public class NotificationService {
         Notification n = trouverMienne(id);
         if (!n.isLue()) {                       // idempotent : on ne change pas la date de première lecture
             n.setLue(true);
-            n.setDateLecture(LocalDateTime.now());
+            n.setDateLecture(LocalDateTime.now(ZONE));
             n = repository.save(n);
         }
         return versReponse(n);
@@ -86,12 +94,82 @@ public class NotificationService {
 
     @Transactional
     public MarquageResponse marquerToutesLues() {
-        return new MarquageResponse(repository.marquerToutesLues(CurrentUser.id(), LocalDateTime.now()));
+        return new MarquageResponse(repository.marquerToutesLues(CurrentUser.id(), LocalDateTime.now(ZONE)));
     }
 
     @Transactional
     public void supprimer(Long id) {
         repository.delete(trouverMienne(id));
+    }
+
+
+    // ---------- Événements reçus de RabbitMQ ----------
+
+    /** Appelée par le consommateur : crée la notification d'un événement reçu. */
+    @Transactional
+    public void creerDepuisEvenement(EvenementNotification evenement) {
+        if (evenement.eventId() != null && repository.existsByEventId(evenement.eventId())) {
+            log.info("Événement {} déjà traité : ignoré", evenement.eventId());
+            return;                                   // RabbitMQ peut livrer un message deux fois
+        }
+        if (evenement.userId() == null) {
+            log.warn("Événement sans destinataire : ignoré ({})", evenement.type());
+            return;
+        }
+        TypeNotification type;
+        try {
+            type = TypeNotification.valueOf(evenement.type());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            log.warn("Type d'événement inconnu : {}", evenement.type());
+            return;
+        }
+
+        Notification n = new Notification();
+        n.setUserId(evenement.userId());
+        n.setType(type);
+        n.setTitre(titrePour(type));
+        n.setMessage(messagePour(type, evenement));
+        n.setCanal(CanalNotification.IN_APP);
+        n.setStatut(StatutNotification.ENVOYEE);      // visible tout de suite dans l'application
+        n.setDateEnvoi(LocalDateTime.now(ZONE));
+        n.setSourceService(evenement.source());
+        n.setReferenceId(evenement.referenceId());
+        n.setEventId(evenement.eventId());
+        repository.save(n);
+        log.info("Notification {} créée pour l'utilisateur {}", type, evenement.userId());
+    }
+
+    private String titrePour(TypeNotification type) {
+        return switch (type) {
+            case RESERVATION_CREEE -> "Réservation enregistrée";
+            case RESERVATION_CONFIRMEE -> "Réservation confirmée";
+            case RESERVATION_ANNULEE -> "Réservation annulée";
+            case RESERVATION_EXPIREE -> "Réservation expirée";
+            case VOL_ANNULE -> "Vol annulé";
+            case VOL_RETARDE -> "Vol retardé";
+            case COMPAGNIE_SUSPENDUE -> "Compagnie suspendue";
+            default -> "Information";
+        };
+    }
+
+    private String messagePour(TypeNotification type, EvenementNotification e) {
+        String ref = e.referenceId() == null ? "" : e.referenceId();
+        return switch (type) {
+            case RESERVATION_CREEE -> "Votre réservation " + ref + " est enregistrée. Confirmez-la avant son expiration.";
+            case RESERVATION_CONFIRMEE -> "Votre réservation " + ref + " est confirmée. Bon voyage !";
+            case RESERVATION_ANNULEE -> "Votre réservation " + ref + " a été annulée.";
+            case RESERVATION_EXPIREE -> "Votre réservation " + ref + " a expiré faute de confirmation.";
+            case VOL_ANNULE -> "Le vol " + donnee(e, "numeroVol") + " de votre réservation " + ref
+                    + " a été annulé par la compagnie.";
+            case VOL_RETARDE -> "Le vol " + donnee(e, "numeroVol") + " de votre réservation " + ref
+                    + " est retardé. Nouveau départ : " + donnee(e, "nouveauDepart");
+            case COMPAGNIE_SUSPENDUE -> "Votre compagnie " + ref + " a été suspendue par l'administrateur.";
+            default -> "Vous avez une nouvelle notification.";
+        };
+    }
+
+    private String donnee(EvenementNotification e, String cle) {
+        return (e.donnees() == null || e.donnees().get(cle) == null) ? "-" : e.donnees().get(cle);
     }
 
     // ---------- Méthodes privées ----------
