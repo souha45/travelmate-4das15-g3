@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import tn.travelmate.backenduserservice.dto.Dtos;
+import tn.travelmate.backenduserservice.messaging.UserEventPublisher;
 import tn.travelmate.backenduserservice.security.CurrentUser;
 import tn.travelmate.backenduserservice.service.UserService;
 
@@ -15,9 +16,11 @@ import tn.travelmate.backenduserservice.service.UserService;
 @Tag(name = "Utilisateurs", description = "Mon compte : le propriétaire ou un administrateur")
 public class UserController {
     private final UserService service;
+    private final UserEventPublisher publisher;
 
-    public UserController(UserService service) {
+    public UserController(UserService service, UserEventPublisher publisher ) {
         this.service = service;
+        this.publisher = publisher;
     }
 
     @GetMapping("/me")
@@ -54,5 +57,6 @@ public class UserController {
     public void delete(@PathVariable Long id) {
         CurrentUser.requireOwnerOrAdmin(id);
         service.supprimer(id);
+        publisher.utilisateurSupprime(id);
     }
 }
