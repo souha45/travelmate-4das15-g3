@@ -31,7 +31,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 var autorites = (roles == null ? List.<String>of() : roles).stream()
                         .map(r -> new SimpleGrantedAuthority("ROLE_" + r)).toList();
                 SecurityContextHolder.getContext().setAuthentication(
-                        new UsernamePasswordAuthenticationToken(claims.getSubject(), null, autorites));
+                        new UsernamePasswordAuthenticationToken(Long.valueOf(claims.getSubject()), null, autorites));
             });
         }
         chain.doFilter(req, res);
