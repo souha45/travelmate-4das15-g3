@@ -30,9 +30,12 @@ public class AvisController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    @PostMapping
+    @PostMapping("/{vehiculeId}")
     @PreAuthorize("hasRole('VOYAGEUR')")
-    public Avis createAvis(@RequestBody Avis avis) {
+    public Avis createAvis(@PathVariable String vehiculeId,
+                           @RequestBody Avis avis) {
+        avis.setId(null);
+        avis.setVehiculeId(vehiculeId);
         avis.setUserId(CurrentUser.id());   // l'auteur vient du token
         return avisService.save(avis);
     }

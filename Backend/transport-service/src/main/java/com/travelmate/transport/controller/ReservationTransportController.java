@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -56,22 +57,30 @@ public class ReservationTransportController {
         return ResponseEntity.ok(r);
     }
 
-    @PostMapping
+    @PostMapping("/{vehiculeId}")
     @PreAuthorize("hasRole('VOYAGEUR')")
-    public ReservationTransport createReservation(@RequestBody ReservationTransport reservation) {
+    public ReservationTransport createReservation(@PathVariable String vehiculeId,
+                                                  @RequestBody ReservationTransport reservation) {
+        reservation.setId(null);
+        reservation.setVehiculeId(vehiculeId);
         reservation.setUserId(CurrentUser.id());   // vient du token
         return reservationService.save(reservation);
     }
 
+    public record ReservationDateRequest(LocalDate dateDebut, LocalDate dateFin) {}
+
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('VOYAGEUR','ADMINISTRATEUR')")
     public ResponseEntity<ReservationTransport> updateReservation(@PathVariable String id,
-                                                                  @RequestBody ReservationTransport details) {
+                                                                  @RequestBody ReservationDateRequest request) {
         Optional<ReservationTransport> existing = reservationService.findById(id);
         if (existing.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         CurrentUser.requireOwnerOrAdmin(existing.get().getUserId());
+        ReservationTransport details = new ReservationTransport();
+        details.setDateDebut(request.dateDebut());
+        details.setDateFin(request.dateFin());
         details.setUserId(existing.get().getUserId());
         return reservationService.update(id, details)
                 .map(ResponseEntity::ok)
