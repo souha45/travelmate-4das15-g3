@@ -3,6 +3,7 @@ package com.travelmate.transport.controller;
 import com.travelmate.transport.entity.Vehicule;
 import com.travelmate.transport.security.CurrentUser;
 import com.travelmate.transport.service.VehiculeService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,7 +33,8 @@ public class VehiculeController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('PARTENAIRE','ADMINISTRATEUR')")
-    public Vehicule createVehicule(@RequestBody Vehicule vehicule) {
+    public Vehicule createVehicule(@Valid @RequestBody Vehicule vehicule) {
+        vehicule.setId(null);
         if (!CurrentUser.isAdmin()) {
             vehicule.setPartenaireId(CurrentUser.id());   // un partenaire crée toujours pour lui-même
         }
@@ -42,7 +44,7 @@ public class VehiculeController {
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('PARTENAIRE','ADMINISTRATEUR')")
     public ResponseEntity<Vehicule> updateVehicule(@PathVariable String id,
-                                                   @RequestBody Vehicule vehiculeDetails) {
+                                                   @Valid @RequestBody Vehicule vehiculeDetails) {
         Optional<Vehicule> existing = vehiculeService.findById(id);
         if (existing.isEmpty()) {
             return ResponseEntity.notFound().build();
