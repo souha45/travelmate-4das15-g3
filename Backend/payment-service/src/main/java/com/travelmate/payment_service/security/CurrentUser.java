@@ -3,6 +3,7 @@ package com.travelmate.payment_service.security;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -11,17 +12,24 @@ public final class CurrentUser {
     private CurrentUser() {}
 
     public static Long id() {
-        Object userId = token().getToken().getClaim("userId");
-        if (userId == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Claim userId absent du token");
+        Object claim = token().getToken().getClaim("userId");
+        if (claim instanceof Number n) {
+            return n.longValue();
         }
-        return Long.valueOf(userId.toString());
+        if (claim instanceof String s) {
+            try {
+                return Long.valueOf(s.trim());
+            } catch (NumberFormatException ignored) {
+                // erreur ci-dessous
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Claim userId absent ou invalide dans le token");
     }
 
     public static boolean isAdmin() {
         return token().getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMINISTRATEUR"));
     }
 
     public static void exigerProprietaireOuAdmin(Long proprietaireId) {

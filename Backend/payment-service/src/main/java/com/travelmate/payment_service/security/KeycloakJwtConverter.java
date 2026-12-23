@@ -16,12 +16,13 @@ public class KeycloakJwtConverter implements Converter<Jwt, AbstractAuthenticati
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
-        List<GrantedAuthority> roles = new ArrayList<>();
-        Map<String, Object> access = jwt.getClaimAsMap("resource_access");
-        if (access != null && access.get("payment-service") instanceof Map<?, ?> client
-                && client.get("roles") instanceof Collection<?> list) {
-            list.forEach(r -> roles.add(new SimpleGrantedAuthority("ROLE_" + r)));
+        List<GrantedAuthority> autorites = new ArrayList<>();
+        Map<String, Object> realmAccess = jwt.getClaim("realm_access");
+        if (realmAccess != null && realmAccess.get("roles") instanceof Collection<?> roles) {
+            for (Object role : roles) {
+                autorites.add(new SimpleGrantedAuthority("ROLE_" + role));
+            }
         }
-        return new JwtAuthenticationToken(jwt, roles);
+        return new JwtAuthenticationToken(jwt, autorites, jwt.getClaimAsString("preferred_username"));
     }
 }

@@ -49,6 +49,7 @@ public class PaiementController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('user')")
     public Paiement modifier(@PathVariable Long id, @Valid @RequestBody PaiementRequest request) {
         return service.modifier(id, request);
     }

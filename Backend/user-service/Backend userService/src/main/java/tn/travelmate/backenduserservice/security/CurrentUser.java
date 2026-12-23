@@ -5,22 +5,42 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import tn.travelmate.backenduserservice.exception.ApiException;
 
+import java.util.Collection;
+import java.util.Map;
+
 public final class CurrentUser {
     private CurrentUser() {}
 
-    public static Long id() {
+    private static Jwt jwt() {
         Authentication a = SecurityContextHolder.getContext().getAuthentication();
-        if (a == null || !(a.getPrincipal() instanceof Jwt jwt)) {
-            throw ApiException.unauthorized("Jeton absent ou invalide");
+        if (a != null) {
+            if (a.getPrincipal() instanceof Jwt j) return j;     // convertisseur par défaut
+            if (a.getCredentials() instanceof Jwt j) return j;   // convertisseur personnalisé
         }
-        // Keycloak met l'identifiant dans le claim "sub"
-        return Long.valueOf(jwt.getSubject());
+        throw ApiException.unauthorized("Jeton absent ou invalide");
+    }
+
+    /** Id numérique de user-service, fourni par le mapper "userId" de Keycloak. */
+    public static Long id() {
+        Object claim = jwt().getClaim("userId");
+        if (claim instanceof Number n) {
+            return n.longValue();
+        }
+        if (claim instanceof String s) {
+            try {
+                return Long.valueOf(s.trim());
+            } catch (NumberFormatException ignored) {
+                // tombe sur l'erreur ci-dessous
+            }
+        }
+        throw ApiException.unauthorized("Jeton sans identifiant utilisateur (claim userId)");
     }
 
     public static boolean isAdmin() {
-        Authentication a = SecurityContextHolder.getContext().getAuthentication();
-        return a != null && a.getAuthorities().stream()
-                .anyMatch(x -> x.getAuthority().equals("ROLE_ADMINISTRATEUR"));
+        Map<String, Object> realmAccess = jwt().getClaim("realm_access");
+        return realmAccess != null
+                && realmAccess.get("roles") instanceof Collection<?> roles
+                && roles.contains("ADMINISTRATEUR");
     }
 
     public static void requireOwnerOrAdmin(Long userId) {
