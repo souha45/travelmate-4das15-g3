@@ -2,34 +2,53 @@ package tn.travelmate.backenduserservice.security;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import tn.travelmate.backenduserservice.exception.ApiException;
 
-/** Accès à l'utilisateur connecté (identifiant lu dans le jeton JWT). */
+import java.util.Collection;
+import java.util.Map;
+
 public final class CurrentUser {
-    private CurrentUser() {
+    private CurrentUser() {}
+
+    private static Jwt jwt() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        if (a != null) {
+            if (a.getPrincipal() instanceof Jwt j) return j;     // convertisseur par défaut
+            if (a.getCredentials() instanceof Jwt j) return j;   // convertisseur personnalisé
+        }
+        throw ApiException.unauthorized("Jeton absent ou invalide");
     }
 
+    /** Id numérique de user-service, fourni par le mapper "userId" de Keycloak. */
     public static Long id() {
-        Authentication a = SecurityContextHolder.getContext().getAuthentication();
-        if (a == null || !(a.getPrincipal() instanceof Long id)) {
-            throw ApiException.unauthorized("Jeton absent ou invalide");
+        Object claim = jwt().getClaim("userId");
+        if (claim instanceof Number n) {
+            return n.longValue();
         }
-        return id;
+        if (claim instanceof String s) {
+            try {
+                return Long.valueOf(s.trim());
+            } catch (NumberFormatException ignored) {
+                // tombe sur l'erreur ci-dessous
+            }
+        }
+        throw ApiException.unauthorized("Jeton sans identifiant utilisateur (claim userId)");
     }
 
     public static boolean isAdmin() {
-        Authentication a = SecurityContextHolder.getContext().getAuthentication();
-        return a != null && a.getAuthorities().stream().anyMatch(x -> x.getAuthority().equals("ROLE_ADMINISTRATEUR"));
+        Map<String, Object> realmAccess = jwt().getClaim("realm_access");
+        return realmAccess != null
+                && realmAccess.get("roles") instanceof Collection<?> roles
+                && roles.contains("ADMINISTRATEUR");
     }
 
-    /** Autorise le propriétaire du compte ou un administrateur. */
     public static void requireOwnerOrAdmin(Long userId) {
         if (!isAdmin() && !id().equals(userId)) {
             throw ApiException.forbidden("Accès interdit à ce compte");
         }
     }
 
-    /** Autorise uniquement le propriétaire du compte. */
     public static void requireOwner(Long userId) {
         if (!id().equals(userId)) {
             throw ApiException.forbidden("Cette action est réservée au propriétaire du compte");

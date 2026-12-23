@@ -7,6 +7,7 @@ import com.travelmate.payment_service.service.PaiementService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -36,22 +37,26 @@ public class PaiementController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('user')")
     public Paiement creer(@Valid @RequestBody PaiementRequest request) {
         return service.creer(request);
     }
 
     @PutMapping("/confirmer")
+    @PreAuthorize("hasRole('user')")
     public Paiement confirmer() {
         return service.confirmer();
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('user')")
     public Paiement modifier(@PathVariable Long id, @Valid @RequestBody PaiementRequest request) {
         return service.modifier(id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('admin')")
     public void supprimer(@PathVariable Long id) {
         service.supprimer(id);
     }
