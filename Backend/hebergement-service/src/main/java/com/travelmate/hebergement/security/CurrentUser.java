@@ -50,6 +50,11 @@ public final class CurrentUser {
         }
     }
 
+    /** Vérifie si l'utilisateur est le propriétaire de l'hébergement (partenaire). */
+    public static boolean estProprietaireHebergement(Long partenaireId) {
+        return id().equals(partenaireId);
+    }
+
 
     /**
      * Un partenaire COMPAGNIE_AERIENNE ou LOUEUR_VOITURE ne doit pas créer d'hébergement.

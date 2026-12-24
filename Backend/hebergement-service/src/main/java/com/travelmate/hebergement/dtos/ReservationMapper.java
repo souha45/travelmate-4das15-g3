@@ -8,13 +8,9 @@ public class ReservationMapper {
 
     public ReservationHebergement toEntity(ReservationRequest request) {
         ReservationHebergement reservation = new ReservationHebergement();
-        reservation.setUserId(request.getUserId());
-        reservation.setPaymentId(request.getPaymentId());
         reservation.setDateArrivee(request.getDateArrivee());
         reservation.setDateDepart(request.getDateDepart());
         reservation.setNbPersonnes(request.getNbPersonnes());
-        reservation.setPrixTotal(request.getPrixTotal());
-        reservation.setStatut(request.getStatut());
         return reservation;
     }
 

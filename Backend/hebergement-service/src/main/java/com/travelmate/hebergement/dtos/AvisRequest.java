@@ -9,9 +9,6 @@ import lombok.Data;
 @Data
 public class AvisRequest {
 
-    @NotNull(message = "L'ID utilisateur est obligatoire")
-    private Long userId;
-
     @NotNull(message = "La note est obligatoire")
     @Min(value = 1, message = "La note doit être entre 1 et 5")
     @Max(value = 5, message = "La note doit être entre 1 et 5")
@@ -20,5 +17,6 @@ public class AvisRequest {
     @NotBlank(message = "Le commentaire est obligatoire")
     private String commentaire;
 
+    @NotNull(message = "L'ID de l'hébergement est obligatoire")
     private Long hebergementId;
 }

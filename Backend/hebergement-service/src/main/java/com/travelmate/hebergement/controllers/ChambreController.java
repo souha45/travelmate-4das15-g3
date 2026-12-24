@@ -3,6 +3,8 @@ package com.travelmate.hebergement.controllers;
 import com.travelmate.hebergement.dtos.ChambreRequest;
 import com.travelmate.hebergement.dtos.ChambreResponse;
 import com.travelmate.hebergement.service.ChambreService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -13,58 +15,39 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/accommodations")
 @RequiredArgsConstructor
+@Tag(name = "Chambres", description = "Gestion des chambres d'hébergement (partenaires gèrent leurs hébergements, admin gère tout)")
 public class ChambreController {
 
     private final ChambreService chambreService;
 
-    // 1. Lire toutes les chambres d'un hébergement
     @GetMapping("/{hebergementId}/chambres")
+    @Operation(summary = "Lister les chambres d'un hébergement", description = "Récupère toutes les chambres d'un hébergement spécifique")
     public ResponseEntity<List<ChambreResponse>> getChambresByHebergement(@PathVariable Long hebergementId) {
-        try {
-            return ResponseEntity.ok(chambreService.getChambresByHebergement(hebergementId));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(chambreService.getChambresByHebergement(hebergementId));
     }
 
-    // 2. Créer une chambre pour un hébergement spécifique
     @PostMapping("/{hebergementId}/chambres")
+    @Operation(summary = "Créer une chambre", description = "Ajoute une nouvelle chambre à un hébergement (propriétaire ou admin)")
     public ResponseEntity<ChambreResponse> createChambre(@PathVariable Long hebergementId, @Valid @RequestBody ChambreRequest request) {
-        try {
-            return ResponseEntity.ok(chambreService.createChambre(hebergementId, request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(chambreService.createChambre(hebergementId, request));
     }
 
-    // 3. Lire une chambre spécifique (Route dédiée pour éviter les conflits)
     @GetMapping("/chambres/{id}")
+    @Operation(summary = "Consulter une chambre", description = "Récupère les détails d'une chambre par son ID")
     public ResponseEntity<ChambreResponse> getChambreById(@PathVariable Long id) {
-        try {
-            return ResponseEntity.ok(chambreService.getChambreById(id));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(chambreService.getChambreById(id));
     }
 
-    // 4. Mettre à jour une chambre
     @PutMapping("/chambres/{id}")
+    @Operation(summary = "Modifier une chambre", description = "Met à jour les informations d'une chambre (propriétaire ou admin)")
     public ResponseEntity<ChambreResponse> updateChambre(@PathVariable Long id, @Valid @RequestBody ChambreRequest request) {
-        try {
-            return ResponseEntity.ok(chambreService.updateChambre(id, request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(chambreService.updateChambre(id, request));
     }
 
-    // 5. Supprimer une chambre
     @DeleteMapping("/chambres/{id}")
+    @Operation(summary = "Supprimer une chambre", description = "Supprime une chambre (propriétaire ou admin)")
     public ResponseEntity<Void> deleteChambre(@PathVariable Long id) {
-        try {
-            chambreService.deleteChambre(id);
-            return ResponseEntity.ok().<Void>build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        chambreService.deleteChambre(id);
+        return ResponseEntity.ok().<Void>build();
     }
 }

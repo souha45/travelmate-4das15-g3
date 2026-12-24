@@ -55,51 +55,43 @@ public class SecurityConfig {
                         .authenticationEntryPoint(nonAuthentifie)
                         .accessDeniedHandler(interdit))
                 .authorizeHttpRequests(a -> a
-                        // --- Public ---
+                        // 1. Public (Swagger et error)
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/error").permitAll()
-                        .requestMatchers(GET, "/api/accommodations/**").permitAll()
-                        .requestMatchers(GET, "/api/accommodations/equipements/**").permitAll()
 
-
-                        // --- Hébergements ---
+                        // 2. GET /api/accommodations/moi -> PARTENAIRE
                         .requestMatchers(GET, "/api/accommodations/moi").hasRole(PARTENAIRE)
-                        .requestMatchers(POST, "/api/accommodations").hasAnyRole(PARTENAIRE, ADMIN)
-                        .requestMatchers(PUT, "/api/accommodations/**").hasAnyRole(PARTENAIRE, ADMIN)
-                        .requestMatchers(DELETE, "/api/accommodations/**").hasAnyRole(PARTENAIRE, ADMIN)
 
+                        // 3. GET /api/accommodations/reservations -> ADMINISTRATEUR
+                        .requestMatchers(GET, "/api/accommodations/reservations").hasRole(ADMIN)
 
-                        // --- Chambres ---
-                        .requestMatchers(POST, "/api/accommodations/*/chambres").hasAnyRole(PARTENAIRE, ADMIN)
-                        .requestMatchers(PUT, "/api/accommodations/chambres/**").hasAnyRole(PARTENAIRE, ADMIN)
-                        .requestMatchers(DELETE, "/api/accommodations/chambres/**").hasAnyRole(PARTENAIRE, ADMIN)
+                        // 4. /api/accommodations/reservations/** (toutes méthodes) -> VOYAGEUR, PARTENAIRE ou ADMINISTRATEUR
+                        .requestMatchers("/api/accommodations/reservations/**").hasAnyRole(VOYAGEUR, PARTENAIRE, ADMIN)
 
-
-                        // --- Réservations ---
-                        .requestMatchers(POST, "/api/accommodations/reservations/**").hasAnyRole(VOYAGEUR, ADMIN)
-                        .requestMatchers(GET, "/api/accommodations/reservations/moi").hasAnyRole(VOYAGEUR, ADMIN)
-                        .requestMatchers(PUT, "/api/accommodations/reservations/**").hasAnyRole(VOYAGEUR, ADMIN)
-                        .requestMatchers(DELETE, "/api/accommodations/reservations/**").hasAnyRole(VOYAGEUR, ADMIN)
-
-
-                        // --- Avis ---
+                        // 5. POST, PUT, DELETE sur /api/accommodations/avis et /api/accommodations/avis/** -> VOYAGEUR ou ADMINISTRATEUR
                         .requestMatchers(POST, "/api/accommodations/avis").hasAnyRole(VOYAGEUR, ADMIN)
                         .requestMatchers(PUT, "/api/accommodations/avis/**").hasAnyRole(VOYAGEUR, ADMIN)
                         .requestMatchers(DELETE, "/api/accommodations/avis/**").hasAnyRole(VOYAGEUR, ADMIN)
 
-
-                        // --- Photos ---
-                        .requestMatchers(POST, "/api/accommodations/photos").hasAnyRole(PARTENAIRE, ADMIN)
-                        .requestMatchers(PUT, "/api/accommodations/photos/**").hasAnyRole(PARTENAIRE, ADMIN)
-                        .requestMatchers(DELETE, "/api/accommodations/photos/**").hasAnyRole(PARTENAIRE, ADMIN)
-
-
-                        // --- Équipements (admin) ---
+                        // 6. POST, PUT, DELETE sur /api/accommodations/equipements et /api/accommodations/equipements/** -> ADMINISTRATEUR
                         .requestMatchers(POST, "/api/accommodations/equipements").hasRole(ADMIN)
                         .requestMatchers(PUT, "/api/accommodations/equipements/**").hasRole(ADMIN)
                         .requestMatchers(DELETE, "/api/accommodations/equipements/**").hasRole(ADMIN)
 
+                        // 7. POST, PUT, DELETE sur /api/accommodations/photos et /photos/** -> PARTENAIRE ou ADMINISTRATEUR
+                        .requestMatchers(POST, "/api/accommodations/photos").hasAnyRole(PARTENAIRE, ADMIN)
+                        .requestMatchers(PUT, "/api/accommodations/photos/**").hasAnyRole(PARTENAIRE, ADMIN)
+                        .requestMatchers(DELETE, "/api/accommodations/photos/**").hasAnyRole(PARTENAIRE, ADMIN)
 
-                        // Tout le reste : authentifié, la propriété est vérifiée dans les contrôleurs
+                        // 8. POST /api/accommodations et POST /api/accommodations/*/chambres ; PUT et DELETE /api/accommodations/** -> PARTENAIRE ou ADMINISTRATEUR
+                        .requestMatchers(POST, "/api/accommodations").hasAnyRole(PARTENAIRE, ADMIN)
+                        .requestMatchers(POST, "/api/accommodations/*/chambres").hasAnyRole(PARTENAIRE, ADMIN)
+                        .requestMatchers(PUT, "/api/accommodations/**").hasAnyRole(PARTENAIRE, ADMIN)
+                        .requestMatchers(DELETE, "/api/accommodations/**").hasAnyRole(PARTENAIRE, ADMIN)
+
+                        // 9. GET /api/accommodations/** -> permitAll
+                        .requestMatchers(GET, "/api/accommodations/**").permitAll()
+
+                        // 10. Tout le reste : authentifié
                         .anyRequest().authenticated())
                 // NOUVEAU : hebergement est un "resource server" : Spring valide le jeton Keycloak
                 // (signature, émetteur, expiration) puis notre convertisseur construit l'utilisateur.
