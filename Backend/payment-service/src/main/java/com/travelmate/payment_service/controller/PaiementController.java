@@ -37,13 +37,13 @@ public class PaiementController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('user')")
+    @PreAuthorize("hasAnyRole('VOYAGEUR','PARTENAIRE','ADMINISTRATEUR')")
     public Paiement creer(@Valid @RequestBody PaiementRequest request) {
         return service.creer(request);
     }
 
     @PutMapping("/confirmer")
-    @PreAuthorize("hasRole('user')")
+    @PreAuthorize("hasAnyRole('VOYAGEUR','PARTENAIRE','ADMINISTRATEUR')")
     public Paiement confirmer() {
         return service.confirmer();
     }
@@ -55,7 +55,7 @@ public class PaiementController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("hasAnyRole('VOYAGEUR','PARTENAIRE','ADMINISTRATEUR')")
     public void supprimer(@PathVariable Long id) {
         service.supprimer(id);
     }
