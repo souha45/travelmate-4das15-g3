@@ -1,5 +1,6 @@
 package com.travelmate.payment_service.service;
 
+import com.travelmate.payment_service.client.ReservationVolClient;
 import com.travelmate.payment_service.dto.RemboursementRequest;
 import com.travelmate.payment_service.dto.RemboursementResponse;
 import com.travelmate.payment_service.entity.Paiement;
@@ -31,7 +32,8 @@ public class RemboursementService {
 
     private final RemboursementRepository repo;
     private final PaiementRepository paiementRepo;
-    private final PaiementProducer paiementProducer;   // ✅ ajouté
+    private final ReservationVolClient reservationVolClient;
+    private final PaiementProducer paiementProducer;
 
     public List<Remboursement> rechercher(Long paiementId) {
         Long uid = CurrentUser.isAdmin() ? null : CurrentUser.id();
@@ -47,11 +49,15 @@ public class RemboursementService {
 
     @Transactional
     public Remboursement creer(RemboursementRequest data) {
-        Paiement p = paiementRepo
-                .findTopByUtilisateurIdAndStatutOrderByDateCreationDesc(CurrentUser.id(), StatutPaiement.REUSSI)
+        Paiement p = paiementRepo.findByReservationId(data.reservationId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Aucun paiement réussi à rembourser"));
+                        "Aucun paiement pour cette réservation"));
+        CurrentUser.exigerProprietaireOuAdmin(p.getUtilisateurId());
 
+        if (p.getStatut() != StatutPaiement.REUSSI) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le paiement doit être REUSSI pour rembourser (statut : " + p.getStatut() + ")");
+        }
         if (repo.existsByPaiementId(p.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ce paiement a déjà une demande de remboursement");
@@ -69,12 +75,8 @@ public class RemboursementService {
         calculer(r);
 
         Remboursement saved = repo.save(r);
-
-        // ✅ Asynchrone : publie l'événement dans RabbitMQ
-        paiementProducer.envoyerNotification(
-                "Nouveau remboursement : " + saved.getReferenceRemboursementPasserelle()
-                        + " (" + saved.getMontantRembourse() + ")");
-
+        notifier("Nouveau remboursement : " + saved.getReferenceRemboursementPasserelle()
+                + " (" + saved.getMontantRembourse() + ")");
         return saved;
     }
 
@@ -85,6 +87,40 @@ public class RemboursementService {
         r.setMotif(data.motif());
         calculer(r);
         return repo.save(r);
+    }
+
+    /** Validation admin : EFFECTUE + paiement REMBOURSE(_PARTIELLEMENT) + annulation de la réservation. */
+    @Transactional
+    public Remboursement valider(Long id) {
+        Remboursement r = trouver(id);
+        if (r.getStatut() != StatutRemboursement.EN_ATTENTE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le remboursement n'est pas en attente (statut : " + r.getStatut() + ")");
+        }
+        r.setStatut(StatutRemboursement.EFFECTUE);
+        Paiement p = r.getPaiement();
+        boolean partiel = r.getTauxRetenue() != null && r.getTauxRetenue().signum() > 0;
+        p.setStatut(partiel ? StatutPaiement.REMBOURSE_PARTIELLEMENT : StatutPaiement.REMBOURSE);
+        paiementRepo.save(p);
+        repo.save(r);
+
+        // Sync Feign : annule la réservation côté flight-service
+        reservationVolClient.annuler(p.getReservationId());
+        notifier("Remboursement effectué : " + r.getReferenceRemboursementPasserelle());
+        return r;
+    }
+
+    @Transactional
+    public Remboursement refuser(Long id) {
+        Remboursement r = trouver(id);
+        if (r.getStatut() != StatutRemboursement.EN_ATTENTE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le remboursement n'est pas en attente (statut : " + r.getStatut() + ")");
+        }
+        r.setStatut(StatutRemboursement.REFUSE);
+        Remboursement saved = repo.save(r);
+        notifier("Remboursement refusé : " + saved.getReferenceRemboursementPasserelle());
+        return saved;
     }
 
     public void supprimer(Long id) {
@@ -116,5 +152,14 @@ public class RemboursementService {
                 r.getTauxRetenue(), r.getMontantRetenu(), r.getMontantRembourse(),
                 r.getMotif(), r.getReferenceRemboursementPasserelle(),
                 r.getDateCreation(), p.getReference());
+    }
+
+    /** RabbitMQ ne doit jamais faire échouer le traitement principal. */
+    private void notifier(String message) {
+        try {
+            paiementProducer.envoyerNotification(message);
+        } catch (Exception e) {
+            System.err.println("Échec envoi notification RabbitMQ : " + e.getMessage());
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.travelmate.payment_service.exception;
 
+import feign.FeignException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> conflit(DataIntegrityViolationException e) {
         return corps(HttpStatus.CONFLICT, "Conflit : doublon ou élément lié", null);
+    }
+
+    /** Traduit les erreurs renvoyées par flight-service (OpenFeign) en codes HTTP cohérents. */
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<Map<String, Object>> feign(FeignException e) {
+        HttpStatus status = switch (e.status()) {
+            case 400 -> HttpStatus.BAD_REQUEST;
+            case 403 -> HttpStatus.FORBIDDEN;
+            case 404 -> HttpStatus.NOT_FOUND;
+            case 409 -> HttpStatus.CONFLICT;
+            default -> HttpStatus.BAD_GATEWAY;
+        };
+        return corps(status, "Erreur du service flight-service : " + e.contentUTF8(), null);
     }
 
     private ResponseEntity<Map<String, Object>> corps(HttpStatus status, String message, Object details) {

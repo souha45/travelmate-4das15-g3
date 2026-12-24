@@ -4,6 +4,7 @@ import com.travelmate.payment_service.dto.FactureRequest;
 import com.travelmate.payment_service.entity.Facture;
 import com.travelmate.payment_service.entity.LigneFacture;
 import com.travelmate.payment_service.entity.Paiement;
+import com.travelmate.payment_service.enums.StatutPaiement;
 import com.travelmate.payment_service.producer.PaiementProducer;
 import com.travelmate.payment_service.repository.FactureRepository;
 import com.travelmate.payment_service.repository.PaiementRepository;
@@ -28,7 +29,7 @@ public class FactureService {
 
     private final FactureRepository factureRepo;
     private final PaiementRepository paiementRepo;
-    private final PaiementProducer paiementProducer;   // ✅ ajouté
+    private final PaiementProducer paiementProducer;
 
     @Value("${payment.tva-rate:0.19}")
     private BigDecimal tvaRate;
@@ -51,14 +52,18 @@ public class FactureService {
 
     @Transactional
     public Facture creer(FactureRequest r) {
-        Paiement p = paiementRepo
-                .findTopByUtilisateurIdOrderByDateCreationDesc(CurrentUser.id())
+        Paiement p = paiementRepo.findByReservationId(r.reservationId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Aucun paiement trouvé pour cet utilisateur"));
+                        "Aucun paiement pour cette réservation"));
+        CurrentUser.exigerProprietaireOuAdmin(p.getUtilisateurId());
 
+        if (p.getStatut() != StatutPaiement.REUSSI) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le paiement doit être REUSSI pour facturer (statut : " + p.getStatut() + ")");
+        }
         if (factureRepo.existsByPaiementId(p.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Le dernier paiement a déjà une facture");
+                    "Cette réservation a déjà une facture");
         }
 
         Facture f = new Facture();
@@ -69,13 +74,15 @@ public class FactureService {
         remplacerLignes(f, r.lignes());
         calculerTotaux(f);
 
+        if (f.getMontantTtc().compareTo(p.getMontant()) != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le montant TTC de la facture (" + f.getMontantTtc()
+                            + ") ne correspond pas au montant du paiement (" + p.getMontant() + ")");
+        }
+
         Facture saved = factureRepo.save(f);
-
-        // ✅ Asynchrone : publie l'événement dans RabbitMQ
-        paiementProducer.envoyerNotification(
-                "Nouvelle facture : " + saved.getNumeroFacture()
-                        + " (" + saved.getMontantTtc() + ")");
-
+        notifier("Nouvelle facture : " + saved.getNumeroFacture()
+                + " (" + saved.getMontantTtc() + ")");
         return saved;
     }
 
@@ -113,5 +120,14 @@ public class FactureService {
         f.setMontantTtc(ttc);
         f.setMontantHt(ht);
         f.setMontantTva(ttc.subtract(ht));
+    }
+
+    /** RabbitMQ ne doit jamais faire échouer le traitement principal. */
+    private void notifier(String message) {
+        try {
+            paiementProducer.envoyerNotification(message);
+        } catch (Exception e) {
+            System.err.println("Échec envoi notification RabbitMQ : " + e.getMessage());
+        }
     }
 }

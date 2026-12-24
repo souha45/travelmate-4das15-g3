@@ -15,6 +15,8 @@ public interface PaiementRepository extends JpaRepository<Paiement, Long> {
 
     boolean existsByReservationId(Long reservationId);
 
+    Optional<Paiement> findByReservationId(Long reservationId);
+
     Optional<Paiement> findTopByUtilisateurIdOrderByDateCreationDesc(Long utilisateurId);
 
     Optional<Paiement> findTopByUtilisateurIdAndStatutOrderByDateCreationDesc(Long utilisateurId, StatutPaiement statut);

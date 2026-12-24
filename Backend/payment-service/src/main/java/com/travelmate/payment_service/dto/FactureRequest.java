@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public record FactureRequest(
+        @NotNull Long reservationId,
         StatutFacture statut,
         @Valid @NotEmpty List<LigneRequest> lignes
 ) {

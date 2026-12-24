@@ -42,10 +42,10 @@ public class PaiementController {
         return service.creer(request);
     }
 
-    @PutMapping("/confirmer")
-    @PreAuthorize("hasRole('user')")
-    public Paiement confirmer() {
-        return service.confirmer();
+    @PutMapping("/confirmer/{reservationId}")
+    @PreAuthorize("hasAnyRole('user','admin')")
+    public Paiement confirmer(@PathVariable Long reservationId) {
+        return service.confirmerParReservation(reservationId);
     }
 
     @PutMapping("/{id}")

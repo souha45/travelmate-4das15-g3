@@ -29,7 +29,7 @@ public final class CurrentUser {
 
     public static boolean isAdmin() {
         return token().getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMINISTRATEUR"));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_admin") || a.getAuthority().equals("ROLE_ADMINISTRATEUR"));
     }
 
     public static void exigerProprietaireOuAdmin(Long proprietaireId) {

@@ -18,7 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,12 +50,22 @@ public class PaiementService {
 
     @Transactional
     public Paiement creer(PaiementRequest r) {
-        ReservationVolDto reservation = reservationVolClient.lister("EN_ATTENTE").stream()
-                .filter(x -> CurrentUser.id().equals(x.userId()))
-                .filter(x -> !repo.existsByReservationId(x.id()))
-                .max(Comparator.comparing(ReservationVolDto::id))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Aucune réservation de vol à payer"));
+        // Sync Feign : récupère la réservation ciblée
+        ReservationVolDto reservation = reservationVolClient.trouver(r.reservationId());
+
+        if (!"EN_ATTENTE".equals(reservation.statutReservation())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La réservation n'est pas en attente de paiement (statut : "
+                            + reservation.statutReservation() + ")");
+        }
+        if (!CurrentUser.isAdmin() && !CurrentUser.id().equals(reservation.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cette réservation ne vous appartient pas");
+        }
+        if (repo.existsByReservationId(reservation.id())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette réservation a déjà un paiement");
+        }
 
         Paiement p = new Paiement();
         p.setUtilisateurId(CurrentUser.id());
@@ -71,20 +80,26 @@ public class PaiementService {
                 + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
 
         Paiement saved = repo.save(p);
-        paiementProducer.envoyerNotification("Nouveau paiement : " + saved.getReference()
+        notifier("Nouveau paiement : " + saved.getReference()
                 + " (" + saved.getMontant() + " " + saved.getDevise() + ")");
         return saved;
     }
 
     @Transactional
-    public Paiement confirmer() {
-        Paiement p = repo.findTopByUtilisateurIdAndStatutOrderByDateCreationDesc(
-                        CurrentUser.id(), StatutPaiement.EN_ATTENTE)
+    public Paiement confirmerParReservation(Long reservationId) {
+        Paiement p = repo.findByReservationId(reservationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Aucun paiement en attente"));
+                        "Aucun paiement pour cette réservation"));
+        CurrentUser.exigerProprietaireOuAdmin(p.getUtilisateurId());
+        if (p.getStatut() != StatutPaiement.EN_ATTENTE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le paiement n'est pas en attente (statut : " + p.getStatut() + ")");
+        }
         p.setStatut(StatutPaiement.REUSSI);
         repo.saveAndFlush(p);
+        // Sync Feign : confirme la réservation côté flight-service
         reservationVolClient.confirmer(p.getReservationId(), new ConfirmationVolRequest(p.getId()));
+        notifier("Paiement confirmé : " + p.getReference());
         return p;
     }
 
@@ -99,5 +114,14 @@ public class PaiementService {
     public void supprimer(Long id) {
         trouver(id);
         repo.deleteById(id);
+    }
+
+    /** RabbitMQ ne doit jamais faire échouer le traitement principal. */
+    private void notifier(String message) {
+        try {
+            paiementProducer.envoyerNotification(message);
+        } catch (Exception e) {
+            System.err.println("Échec envoi notification RabbitMQ : " + e.getMessage());
+        }
     }
 }
