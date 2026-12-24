@@ -6,6 +6,8 @@ import com.travelmate.hebergement.entities.Avis;
 import com.travelmate.hebergement.repositories.AvisRepository;
 import com.travelmate.hebergement.repositories.HebergementRepository;
 import com.travelmate.hebergement.security.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +19,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/accommodations/avis")
+@Tag(name = "Avis", description = "Gestion des avis sur les hébergements (voyageurs créent et modifient leurs avis, admin gère tout)")
 public class AvisController {
 
     @Autowired
@@ -25,16 +28,16 @@ public class AvisController {
     @Autowired
     private HebergementRepository hebergementRepository;
 
-    // GET - Lister tous les avis
     @GetMapping
+    @Operation(summary = "Lister tous les avis", description = "Récupère la liste de tous les avis")
     public List<AvisResponse> getAll() {
         return avisRepository.findAll().stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
-    // POST - Créer un avis
     @PostMapping
+    @Operation(summary = "Créer un avis", description = "Ajoute un avis sur un hébergement (voyageur connecté)")
     public ResponseEntity<AvisResponse> create(@Valid @RequestBody AvisRequest request) {
         Long userId = CurrentUser.id();
         return hebergementRepository.findById(request.getHebergementId()).map(hebergement -> {
@@ -49,8 +52,8 @@ public class AvisController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    // GET - Lire un avis par ID
     @GetMapping("/{id}")
+    @Operation(summary = "Consulter un avis", description = "Récupère les détails d'un avis par son ID")
     public ResponseEntity<AvisResponse> getById(@PathVariable Long id) {
         return avisRepository.findById(id)
                 .map(this::toResponse)
@@ -58,23 +61,21 @@ public class AvisController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    // PUT - Mettre à jour un avis
     @PutMapping("/{id}")
+    @Operation(summary = "Modifier un avis", description = "Met à jour la note et le commentaire d'un avis (propriétaire ou admin)")
     public ResponseEntity<AvisResponse> update(@PathVariable Long id, @Valid @RequestBody AvisRequest request) {
         return avisRepository.findById(id).map(existing -> {
             CurrentUser.exigerProprietaireOuAdmin(existing.getUserId());
             existing.setNote(request.getNote());
             existing.setCommentaire(request.getCommentaire());
-            if (request.getHebergementId() != null) {
-                hebergementRepository.findById(request.getHebergementId()).ifPresent(existing::setHebergement);
-            }
+            // Un avis ne change jamais d'hébergement
             Avis saved = avisRepository.save(existing);
             return ResponseEntity.ok(toResponse(saved));
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    // DELETE - Supprimer un avis
     @DeleteMapping("/{id}")
+    @Operation(summary = "Supprimer un avis", description = "Supprime un avis (propriétaire ou admin)")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         return avisRepository.findById(id).map(avis -> {
             CurrentUser.exigerProprietaireOuAdmin(avis.getUserId());

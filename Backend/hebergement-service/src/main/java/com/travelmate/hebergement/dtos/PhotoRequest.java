@@ -13,5 +13,6 @@ public class PhotoRequest {
     @NotNull(message = "L'ordre est obligatoire")
     private Integer ordre;
 
+    @NotNull(message = "L'ID de l'hébergement est obligatoire")
     private Long hebergementId;
 }

@@ -18,7 +18,7 @@ public class HebergementMapper {
         hebergement.setLatitude(request.getLatitude());
         hebergement.setLongitude(request.getLongitude());
         hebergement.setEtoiles(request.getEtoiles());
-        hebergement.setPartenaireId(request.getPartenaireId());
+        // partenaireId est géré automatiquement depuis le JWT
         return hebergement;
     }
 
