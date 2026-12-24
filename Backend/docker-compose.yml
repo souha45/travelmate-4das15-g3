@@ -1,0 +1,226 @@
+# Variables communes à tous les services Spring
+x-common-env: &common-env
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8089/realms/TravelMate
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/TravelMate/protocol/openid-connect/certs
+  JAVA_TOOL_OPTIONS: "-Xmx320m"        # limite la mémoire de chaque JVM
+
+services:
+
+  # ================= INFRASTRUCTURE =================
+  eureka-server:
+    build: ./eureka-server
+    image: ghofrane859/eureka-server:latest
+    container_name: eureka-server
+    ports: ["8761:8761"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+    restart: on-failure
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    container_name: keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8089
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+    ports: [ "8089:8080" ]
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import
+      - keycloak_data:/opt/keycloak/data        # <-- CHANGER ICI (enlever /h2)
+    restart: on-failure
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"       # interface web : guest / guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # ================= BASES DE DONNÉES (1 conteneur par type) =================
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    ports: ["3307:3306"]    # 3307 : ne gêne pas XAMPP
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports: ["5433:5432"]    # 5433 : ne gêne pas un PostgreSQL local
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    ports: ["27018:27017"]
+    volumes:
+      - mongo_data:/data/db
+
+  # ================= GATEWAY =================
+  api-gateway:
+    build: ./api-gateway
+    image: ghofrane859/api-gateway:latest
+    container_name: api-gateway
+    ports: ["8088:8088"]
+    depends_on:
+      - eureka-server
+      - keycloak
+    environment:
+      <<: *common-env
+    restart: on-failure
+
+  # ================= USER SERVICE (PostgreSQL + RabbitMQ + Feign) =================
+  user-service:
+    build: ./user-service/Backend userService
+    image: ghofrane859/user-service:latest
+    container_name: user-service
+    ports: ["8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/users_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      ADMIN_PASSWORD: Louati2003.
+    restart: on-failure
+
+  # ================= FLIGHT SERVICE (MySQL + RabbitMQ + Feign) =================
+  flight-service:
+    build: ./flight-service
+    image: ghofrane859/flight-service:latest
+    container_name: flight-service
+    ports: ["8082:8082"]
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/flight_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Africa/Tunis
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ""
+    restart: on-failure
+
+  # ================= NOTIFICATION SERVICE (MySQL + RabbitMQ) =================
+  notification-service:
+    build: ./notification-service
+    image: ghofrane859/notification-service:latest
+    container_name: notification-service
+    ports: ["8087:8087"]
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notification_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Africa/Tunis
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ""
+    restart: on-failure
+
+  # ================= HEBERGEMENT SERVICE (PostgreSQL) =================
+  hebergement-service:
+    build: ./hebergement-service
+    image: ghofrane859/hebergement-service:latest
+    container_name: hebergement-service
+    ports: ["8083:8083"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/travelmate_hebergement
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+    restart: on-failure
+
+  # ================= PAYMENT SERVICE (PostgreSQL + Feign + RabbitMQ) =================
+  payment-service:
+    build: ./payment-service
+    image: ghofrane859/payment-service:latest
+    container_name: payment-service
+    ports: ["8086:8086"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+    restart: on-failure
+
+  # ================= TRANSPORT SERVICE (MongoDB) =================
+  transport-service:
+    build: ./transport-service
+    image: ghofrane859/transport-service:latest
+    container_name: transport-service
+    ports: ["8084:8084"]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      mongodb: { condition: service_started }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/transport_db
+    restart: on-failure
+
+  # ================= DESTINATION SERVICE (MongoDB + RabbitMQ + Feign) =================
+  destination-service:
+    build: ./destination-service
+    image: ghofrane859/destination-service:latest
+    container_name: destination-service
+    ports: ["8085:8085"]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      mongodb: { condition: service_started }
+      eureka-server: { condition: service_started }
+    environment:
+      <<: *common-env
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/destination_db     # propriété spring.mongodb.uri (Boot 4)
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/destination_db
+      SERVICES_USER_URL: http://user-service:8081
+    restart: on-failure
+
+volumes:
+  mysql_data:
+  postgres_data:
+  mongo_data:
+  keycloak_data:
