@@ -10,7 +10,7 @@ services:
 
   # ================= INFRASTRUCTURE =================
   eureka-server:
-    build: ./eureka-server
+
     image: ghofrane859/eureka-server:latest
     container_name: eureka-server
     ports: ["8761:8761"]
@@ -90,7 +90,7 @@ services:
 
   # ================= GATEWAY =================
   api-gateway:
-    build: ./api-gateway
+
     image: ghofrane859/api-gateway:latest
     container_name: api-gateway
     ports: ["8088:8088"]
@@ -103,7 +103,7 @@ services:
 
   # ================= USER SERVICE (PostgreSQL + RabbitMQ + Feign) =================
   user-service:
-    build: ./user-service/Backend userService
+
     image: ghofrane859/user-service:latest
     container_name: user-service
     ports: ["8081:8081"]
@@ -121,7 +121,7 @@ services:
 
   # ================= FLIGHT SERVICE (MySQL + RabbitMQ + Feign) =================
   flight-service:
-    build: ./flight-service
+
     image: ghofrane859/flight-service:latest
     container_name: flight-service
     ports: ["8082:8082"]
@@ -138,7 +138,7 @@ services:
 
   # ================= NOTIFICATION SERVICE (MySQL + RabbitMQ) =================
   notification-service:
-    build: ./notification-service
+
     image: ghofrane859/notification-service:latest
     container_name: notification-service
     ports: ["8087:8087"]
@@ -155,7 +155,7 @@ services:
 
   # ================= HEBERGEMENT SERVICE (PostgreSQL) =================
   hebergement-service:
-    build: ./hebergement-service
+
     image: ghofrane859/hebergement-service:latest
     container_name: hebergement-service
     ports: ["8083:8083"]
@@ -172,7 +172,7 @@ services:
 
   # ================= PAYMENT SERVICE (PostgreSQL + Feign + RabbitMQ) =================
   payment-service:
-    build: ./payment-service
+
     image: ghofrane859/payment-service:latest
     container_name: payment-service
     ports: ["8086:8086"]
@@ -189,7 +189,7 @@ services:
 
   # ================= TRANSPORT SERVICE (MongoDB) =================
   transport-service:
-    build: ./transport-service
+
     image: ghofrane859/transport-service:latest
     container_name: transport-service
     ports: ["8084:8084"]
@@ -204,7 +204,7 @@ services:
 
   # ================= DESTINATION SERVICE (MongoDB + RabbitMQ + Feign) =================
   destination-service:
-    build: ./destination-service
+
     image: ghofrane859/destination-service:latest
     container_name: destination-service
     ports: ["8085:8085"]
