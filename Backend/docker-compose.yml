@@ -139,7 +139,7 @@ services:
   # ================= NOTIFICATION SERVICE (MySQL + RabbitMQ) =================
   notification-service:
 
-    build: ./notification-service
+
     image: ghofrane859/notification-service:latest
     container_name: notification-service
     ports: ["8087:8087"]
