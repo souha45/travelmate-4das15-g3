@@ -12,7 +12,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -27,25 +26,24 @@ public class SecurityConfig {
 
     private static final String ADMIN = "ADMINISTRATEUR";
 
-    private final JwtService jwtService;
+    private final KeycloakJwtConverter jwtConverter;
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(e -> e
-                        .authenticationEntryPoint((req, res, ex) -> ecrire(req, res, HttpStatus.UNAUTHORIZED,
-                                "Authentification requise : jeton absent, invalide ou expiré"))
-                        .accessDeniedHandler((req, res, ex) -> ecrire(req, res, HttpStatus.FORBIDDEN,
-                                "Accès refusé : votre rôle ne permet pas cette action")))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/error").permitAll()
                         .requestMatchers(GET, "/api/notifications/admin").hasRole(ADMIN)
                         .requestMatchers(POST, "/api/notifications").hasRole(ADMIN)
-                        // Le reste : utilisateur connecté (chacun ne voit que SES notifications)
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+                .oauth2ResourceServer(o -> o
+                        .jwt(j -> j.jwtAuthenticationConverter(jwtConverter))
+                        .authenticationEntryPoint((req, res, ex) -> ecrire(req, res, HttpStatus.UNAUTHORIZED,
+                                "Authentification requise : jeton absent, invalide ou expire"))
+                        .accessDeniedHandler((req, res, ex) -> ecrire(req, res, HttpStatus.FORBIDDEN,
+                                "Acces refuse : votre role ne permet pas cette action")));
         return http.build();
     }
 

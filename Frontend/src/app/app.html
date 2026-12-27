@@ -1,0 +1,273 @@
+<div class="shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">TM</div>
+      <div>
+        <div class="brand-name">TravelMate</div>
+        <div class="brand-sub">Microservices Console</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      @for (item of navItems; track item.path) {
+        <a
+          class="nav-item"
+          [routerLink]="item.path"
+          routerLinkActive="active"
+        >
+          <span class="nav-icon">{{ item.icon }}</span>
+          <span class="nav-text">
+            <span class="nav-label">{{ item.label }}</span>
+            <span class="nav-sub">{{ item.sub }}</span>
+          </span>
+          <span class="nav-port">{{ item.port }}</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="infra-title">Liens Infrastructure</div>
+      <div class="infra-links">
+        <a href="http://localhost:8088/swagger-ui.html" target="_blank" rel="noopener">Swagger Gateway :8088</a>
+        <a href="http://localhost:8761" target="_blank" rel="noopener">Eureka Server :8761</a>
+        <a href="http://localhost:15672" target="_blank" rel="noopener">RabbitMQ UI :15672</a>
+        <a href="http://localhost:8089" target="_blank" rel="noopener">Keycloak :8089</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="badge badge-mono badge-neutral">GW: {{ config.apiBase() }}</span>
+        <span class="badge badge-sync">OpenFeign</span>
+        <span class="badge badge-async">RabbitMQ</span>
+      </div>
+
+      <div class="topbar-right">
+        <button class="btn btn-secondary btn-sm" (click)="apiLog.toggleDrawer()">
+          Journal API ({{ apiLog.entries().length }})
+        </button>
+
+        @if (auth.isAuthenticated()) {
+          <div class="auth-chip" [class.expired]="auth.isExpired()" (click)="openAuthModal('jwt')">
+            <span class="dot"></span>
+            <span class="mono">
+              {{ auth.decoded()?.preferred_username || auth.decoded()?.email || 'JWT' }}
+              @if (auth.decoded()?.userId !== undefined) {
+                <span>(#{{ auth.decoded()?.userId }})</span>
+              }
+            </span>
+            @for (r of auth.roles(); track r) {
+              <span class="badge badge-info">{{ r }}</span>
+            }
+            @if (auth.isExpired()) {
+              <span class="badge badge-danger">EXPIRÉ</span>
+            }
+          </div>
+          <button class="btn btn-ghost btn-sm" (click)="openAuthModal('keycloak')">Auth</button>
+        } @else {
+          <button class="btn btn-primary btn-sm" (click)="openAuthModal('keycloak')">
+            Connexion / JWT
+          </button>
+        }
+      </div>
+    </header>
+
+    <main class="content" [class.drawer-open]="apiLog.drawerOpen()">
+      <router-outlet />
+    </main>
+
+    <!-- Bottom API & Sync/Async Log Drawer -->
+    @if (apiLog.drawerOpen()) {
+      <section class="log-drawer">
+        <div class="log-header">
+          <div class="inline-row">
+            <strong>Journal HTTP &amp; Communications Sync / Async</strong>
+            <span class="muted">({{ apiLog.entries().length }} requêtes récentes)</span>
+          </div>
+          <div class="inline-row">
+            <button class="btn btn-secondary btn-sm" (click)="apiLog.clear()">Vider</button>
+            <button class="btn btn-ghost btn-sm" (click)="apiLog.toggleDrawer()">Fermer ✕</button>
+          </div>
+        </div>
+        <div class="log-body">
+          <div class="log-list">
+            @for (e of apiLog.entries(); track e.id) {
+              <button
+                class="log-row"
+                [class.selected]="selectedLog()?.id === e.id"
+                [class.err]="!e.ok"
+                (click)="selectedLogId.set(e.id)"
+              >
+                <span class="muted mono">{{ e.time }}</span>
+                <span class="method-badge method-{{ e.method }}">{{ e.method }}</span>
+                <span class="badge" [class.badge-success]="e.ok" [class.badge-danger]="!e.ok">
+                  {{ e.status || 'ERR' }}
+                </span>
+                <span class="log-url mono">{{ e.url }}</span>
+                <span class="muted mono">{{ e.durationMs }}ms</span>
+                @if (e.syncTags.length) {
+                  <span class="badge badge-sync">SYNC</span>
+                }
+                @if (e.asyncTags.length) {
+                  <span class="badge badge-async">ASYNC</span>
+                }
+              </button>
+            } @empty {
+              <div class="empty-state">Aucune requête exécutée pour le moment.</div>
+            }
+          </div>
+
+          <div class="log-detail">
+            @if (selectedLog(); as cur) {
+              <div class="inline-row" style="margin-bottom:6px">
+                <span class="badge badge-neutral">{{ cur.service }}</span>
+                <span class="mono">{{ cur.method }} {{ cur.url }}</span>
+              </div>
+              @for (s of cur.syncTags; track s) {
+                <div class="badge badge-sync" style="margin:0 4px 4px 0">SYNC : {{ s }}</div>
+              }
+              @for (a of cur.asyncTags; track a) {
+                <div class="badge badge-async" style="margin:0 4px 4px 0">ASYNC : {{ a }}</div>
+              }
+              <pre class="json-box" style="max-height:140px;margin-top:6px">{{ pretty(cur.responseBody) }}</pre>
+            } @else {
+              <div class="empty-state">Sélectionnez une requête pour voir sa réponse.</div>
+            }
+          </div>
+        </div>
+      </section>
+    }
+  </div>
+</div>
+
+<!-- Auth & Config Modal -->
+@if (authModalOpen()) {
+  <div class="modal-backdrop" (click)="closeAuthModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Authentification Keycloak &amp; Configuration</h2>
+          <p class="card-desc">Realm : <code>TravelMate</code> · Client : <code>gateway</code></p>
+        </div>
+        <button class="btn btn-ghost btn-sm" (click)="closeAuthModal()">✕</button>
+      </div>
+
+      <div class="tabs" style="margin-bottom:14px">
+        <button class="tab-btn" [class.active]="authTab() === 'keycloak'" (click)="authTab.set('keycloak')">
+          Keycloak Token
+        </button>
+        <button class="tab-btn" [class.active]="authTab() === 'jwt'" (click)="authTab.set('jwt')">
+          Coller JWT / Claims
+        </button>
+        <button class="tab-btn" [class.active]="authTab() === 'config'" (click)="authTab.set('config')">
+          URLs Gateway
+        </button>
+      </div>
+
+      @if (authMessage(); as msg) {
+        <div class="callout callout-{{ msg.kind }}" style="margin-bottom:12px">{{ msg.text }}</div>
+      }
+
+      @if (authTab() === 'keycloak') {
+        <div class="callout callout-info" style="margin-bottom:12px">
+          <div>Utilisateurs présents dans <code>TravelMate-realm.json</code> :</div>
+          <div class="inline-row" style="margin-top:4px">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="selectUserPreset('islem')">
+              islem (ADMINISTRATEUR)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="selectUserPreset('souha')">
+              souha (PARTENAIRE)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="selectUserPreset('ghofrane')">
+              ghofrane (VOYAGEUR)
+            </button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Username Keycloak</label>
+            <input [(ngModel)]="kcUsername" placeholder="islem / souha / ghofrane" />
+          </div>
+          <div class="field">
+            <label>Password</label>
+            <input type="password" [(ngModel)]="kcPassword" placeholder="Mot de passe" />
+          </div>
+          <div class="field">
+            <label>Client ID</label>
+            <input [(ngModel)]="kcClientId" placeholder="gateway" />
+          </div>
+          <div class="field">
+            <label>Client Secret (si client confidentiel)</label>
+            <input type="password" [(ngModel)]="kcClientSecret" placeholder="Secret du client gateway" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" [disabled]="authLoading()" (click)="loginKeycloak()">
+            {{ authLoading() ? 'Connexion...' : 'Obtenir JWT Keycloak' }}
+          </button>
+          <button class="btn btn-secondary" [disabled]="authLoading()" (click)="testUserServiceLogin()">
+            Tester POST /api/auth/login
+          </button>
+          @if (auth.isAuthenticated()) {
+            <button class="btn btn-danger" (click)="logout()">Déconnexion</button>
+          }
+        </div>
+      }
+
+      @if (authTab() === 'jwt') {
+        <div class="field" style="margin-bottom:10px">
+          <label>Bearer JWT Keycloak (utilisé pour tous les microservices sauf override notification)</label>
+          <textarea rows="3" class="mono" [(ngModel)]="manualJwt" placeholder="eyJhbGciOiJSUzI1NiIs..."></textarea>
+        </div>
+
+        <div class="field" style="margin-bottom:10px">
+          <label>JWT HS256 optionnel pour Notification Service (contournement du mismatch JwtAuthFilter)</label>
+          <textarea rows="2" class="mono" [(ngModel)]="manualNotifJwt" placeholder="Optionnel : token signé HS256 avec sub=<userId> et roles=[...]"></textarea>
+        </div>
+
+        <div class="form-actions" style="margin-bottom:12px">
+          <button class="btn btn-primary" (click)="saveManualTokens()">Enregistrer les tokens</button>
+          <button class="btn btn-danger" (click)="logout()">Effacer JWT principal</button>
+        </div>
+
+        @if (auth.decoded(); as d) {
+          <div class="callout callout-info" style="margin-bottom:8px">
+            <strong>Claims décodés</strong>
+            <span class="mono">
+              sub={{ d.sub }} · userId={{ d.userId ?? 'ABSENT' }} · rôles={{ auth.roles().join(', ') || 'aucun' }}
+              @if (d.typePartenaire) { · typePartenaire={{ d.typePartenaire }} }
+              @if (expiryLabel()) { · exp={{ expiryLabel() }} }
+            </span>
+          </div>
+          <pre class="json-box" style="max-height:170px">{{ pretty(d) }}</pre>
+        }
+      }
+
+      @if (authTab() === 'config') {
+        <div class="callout callout-info" style="margin-bottom:12px">
+          Par défaut, <code>/api</code> et <code>/keycloak</code> passent par le proxy Angular (<code>ng serve</code>) ou Nginx (Docker), ce qui évite les erreurs CORS.
+        </div>
+        <div class="form-grid">
+          <div class="field full">
+            <label>Base URL API Gateway</label>
+            <input [(ngModel)]="apiBaseDraft" placeholder="/api ou http://localhost:8088/api" />
+          </div>
+          <div class="field full">
+            <label>Base URL Keycloak</label>
+            <input [(ngModel)]="kcBaseDraft" placeholder="/keycloak ou http://localhost:8089" />
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" (click)="saveConfig()">Sauvegarder</button>
+          <button class="btn btn-secondary" (click)="resetConfig()">Réinitialiser (proxy)</button>
+        </div>
+      }
+    </div>
+  </div>
+}

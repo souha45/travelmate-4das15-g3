@@ -1,0 +1,15 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: travelmate-frontend
+    ports:
+      - "4200:80"
+    networks:
+      - backend_default
+    restart: unless-stopped
+
+networks:
+  backend_default:
+    external: true
