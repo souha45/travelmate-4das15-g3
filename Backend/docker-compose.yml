@@ -106,6 +106,7 @@ services:
   # ================= USER SERVICE (PostgreSQL + RabbitMQ + Feign) =================
   user-service:
 
+    build: ./user-service/Backend userService
     image: ghofrane859/user-service:latest
     container_name: user-service
     ports: ["8081:8081"]
@@ -141,7 +142,7 @@ services:
   # ================= NOTIFICATION SERVICE (MySQL + RabbitMQ) =================
   notification-service:
 
-
+    build: ./notification-service
     image: ghofrane859/notification-service:latest
     container_name: notification-service
     ports: ["8087:8087"]
@@ -175,6 +176,7 @@ services:
 
   # ================= PAYMENT SERVICE (PostgreSQL + Feign + RabbitMQ) =================
   payment-service:
+    build: ./payment-service
 
     image: ghofrane859/payment-service:latest
     container_name: payment-service
@@ -192,6 +194,8 @@ services:
 
   # ================= TRANSPORT SERVICE (MongoDB) =================
   transport-service:
+    build: ./transport-service
+
 
     image: ghofrane859/transport-service:latest
     container_name: transport-service

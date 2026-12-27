@@ -44,7 +44,7 @@ public class ReservationTransportService {
         reservation.setPrixTotal(calculerPrixTotal(
                 reservation.getVehiculeId(), reservation.getDateDebut(), reservation.getDateFin()));
         ReservationTransport saved = reservationRepository.save(reservation);
-        transportProducer.envoyerNotification("Nouvelle réservation transport disponible : " + saved.getId());
+        transportProducer.notifierReservationCreee(saved);
         return saved;
     }
 

@@ -1,6 +1,7 @@
 package com.travelmate.transport.controller;
 
 import com.travelmate.transport.entity.ReservationTransport;
+import com.travelmate.transport.producer.TransportProducer;
 import com.travelmate.transport.security.CurrentUser;
 import com.travelmate.transport.service.ReservationTransportService;
 import com.travelmate.transport.service.VehiculeService;
@@ -20,6 +21,7 @@ public class ReservationTransportController {
 
     private final ReservationTransportService reservationService;
     private final VehiculeService vehiculeService;
+    private final TransportProducer transportProducer;
 
     /** Vrai si la réservation concerne un véhicule appartenant au partenaire connecté. */
     private boolean estVehiculeDuPartenaire(ReservationTransport r) {
@@ -64,7 +66,9 @@ public class ReservationTransportController {
         reservation.setId(null);
         reservation.setVehiculeId(vehiculeId);
         reservation.setUserId(CurrentUser.id());   // vient du token
-        return reservationService.save(reservation);
+        ReservationTransport saved = reservationService.save(reservation);
+        transportProducer.notifierReservationCreee(saved);
+        return saved;
     }
 
     public record ReservationDateRequest(LocalDate dateDebut, LocalDate dateFin) {}

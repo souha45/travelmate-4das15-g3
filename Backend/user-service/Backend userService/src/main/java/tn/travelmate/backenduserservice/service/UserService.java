@@ -68,13 +68,10 @@ public class UserService {
         Utilisateur saved = users.save(u);
 
         // Message texte simple (communication asynchrone RabbitMQ)
-        String message;
-        if (nomRole == NomRole.PARTENAIRE) {
-            message = "Nouveau partenaire inscrit : " + saved.getEmail() + " (en attente de validation)";
-        } else {
-            message = "Nouvel utilisateur inscrit : " + saved.getEmail();
-        }
-        userProducer.envoyerNotification(message);
+        String message = nomRole == NomRole.PARTENAIRE
+                ? "Bienvenue ! Votre compte partenaire est en attente de validation."
+                : "Bienvenue ! Votre compte a été créé avec succès.";
+        userProducer.envoyerNotification(saved.getId(), "INFORMATION", message);
 
         return mapper.toUser(saved);
     }

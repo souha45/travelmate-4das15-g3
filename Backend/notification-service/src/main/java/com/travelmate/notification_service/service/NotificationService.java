@@ -151,6 +151,7 @@ public class NotificationService {
 
             // dans titrePour()
             case AVIS_PUBLIE -> "Avis publié";
+            case COMPTE_VALIDE -> "Compte validé";
 
 
 
@@ -173,6 +174,7 @@ public class NotificationService {
 
             // dans messagePour()
             case AVIS_PUBLIE -> "Votre avis (" + donnee(e, "note") + "/5) a bien été publié.";
+            case COMPTE_VALIDE, INFORMATION -> donnee(e, "message");
             default -> "Vous avez une nouvelle notification.";
         };
     }
@@ -193,5 +195,28 @@ public class NotificationService {
         return new NotificationResponse(n.getId(), n.getUserId(), n.getType(), n.getTitre(), n.getMessage(),
                 n.getCanal(), n.getStatut(), n.isLue(), n.getSourceService(), n.getReferenceId(),
                 n.getDateCreation(), n.getDateEnvoi(), n.getDateLecture());
+    }
+
+    /** Appelée par PaiementConsumer : enregistre un message reçu de payment-service. */
+    @Transactional
+    public void creerDepuisPaiement(Long userId, String titre, String message,
+                                    String referenceId, String eventId) {
+        if (repository.existsByEventId(eventId)) {
+            log.info("Message déjà traité : {}", eventId);
+            return;
+        }
+        Notification n = new Notification();
+        n.setUserId(userId);
+        n.setType(TypeNotification.INFORMATION);
+        n.setTitre(titre);
+        n.setMessage(message);
+        n.setCanal(CanalNotification.IN_APP);
+        n.setStatut(StatutNotification.ENVOYEE);
+        n.setDateEnvoi(LocalDateTime.now(ZONE));
+        n.setSourceService("payment-service");
+        n.setReferenceId(referenceId);
+        n.setEventId(eventId);
+        repository.save(n);
+        log.info("Notification enregistrée pour l'utilisateur {}", userId);
     }
 }

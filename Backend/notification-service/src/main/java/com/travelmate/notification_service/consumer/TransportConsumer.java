@@ -1,18 +1,19 @@
 package com.travelmate.notification_service.consumer;
 
-import com.travelmate.notification_service.config.RabbitMQConfig;
+import com.travelmate.notification_service.event.EvenementNotification;
+import com.travelmate.notification_service.service.NotificationService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
-@Service
+@Component
+@RequiredArgsConstructor
 public class TransportConsumer {
 
-    @RabbitListener(queues = RabbitMQConfig.TRANSPORT_QUEUE)
-    public void recevoirNotification(String message) {
-        System.out.println("===========================");
-        System.out.println(" NOUVELLE NOTIFICATION ");
-        System.out.println("===========================");
-        System.out.println(message);
-        System.out.println("===========================");
+    private final NotificationService notificationService;
+
+    @RabbitListener(queues = "transportQueue")
+    public void recevoir(EvenementNotification evenement) {
+        notificationService.creerDepuisEvenement(evenement);
     }
 }
