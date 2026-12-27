@@ -527,9 +527,30 @@
     "requiredActions" : [ ],
     "realmRoles" : [ "PARTENAIRE", "default-roles-travelmate" ],
     "notBefore" : 0,
+    "groups" : [ ],
+    "groups" : [ ]
+  }, {
+    "username" : "nadine",
+    "firstName" : "nadine",
+    "lastName" : "Partenaire",
+    "email" : "nadine@gmail.com",
+    "emailVerified" : true,
+    "enabled" : true,
+    "attributes" : {
+      "userId" : [ "6" ],
+      "typePartenaire" : [ "HOTEL" ]
+    },
+    "credentials" : [ {
+      "type" : "password",
+      "value" : "stringst",
+      "temporary" : false
+    } ],
+    "requiredActions" : [ ],
+    "realmRoles" : [ "PARTENAIRE", "default-roles-travelmate" ],
     "groups" : [ ]
   } ],
   "scopeMappings" : [ {
+
     "clientScope" : "offline_access",
     "roles" : [ "offline_access" ]
   } ],

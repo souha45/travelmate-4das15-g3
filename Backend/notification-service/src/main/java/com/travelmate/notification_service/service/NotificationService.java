@@ -148,6 +148,12 @@ public class NotificationService {
             case VOL_ANNULE -> "Vol annulé";
             case VOL_RETARDE -> "Vol retardé";
             case COMPAGNIE_SUSPENDUE -> "Compagnie suspendue";
+
+            // dans titrePour()
+            case AVIS_PUBLIE -> "Avis publié";
+
+
+
             default -> "Information";
         };
     }
@@ -164,6 +170,9 @@ public class NotificationService {
             case VOL_RETARDE -> "Le vol " + donnee(e, "numeroVol") + " de votre réservation " + ref
                     + " est retardé. Nouveau départ : " + donnee(e, "nouveauDepart");
             case COMPAGNIE_SUSPENDUE -> "Votre compagnie " + ref + " a été suspendue par l'administrateur.";
+
+            // dans messagePour()
+            case AVIS_PUBLIE -> "Votre avis (" + donnee(e, "note") + "/5) a bien été publié.";
             default -> "Vous avez une nouvelle notification.";
         };
     }
